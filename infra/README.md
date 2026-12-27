@@ -12,7 +12,8 @@ If a check fails on `main`, nothing is deployed and the previous version keeps r
 You need a Google Cloud project with a billing account. A Firebase project is one, once it is on the
 Blaze plan.
 
-1. In the Google Cloud console, under Billing, set a spend cap for Cloud Run and a budget alert.
+1. During the Google Cloud free trial there is nothing to set here. After an upgrade to a paid
+   account, set a budget alert under Billing in the Google Cloud console.
 2. Open [Cloud Shell](https://shell.cloud.google.com), upload `setup-google-cloud.sh` and run
    `bash setup-google-cloud.sh PROJECT_ID`. It asks for the connection string of the `test` branch.
 3. Add the three variables that the script prints to GitHub. Until then, the deployment is skipped.
@@ -34,3 +35,5 @@ To replace the database address, add a version and then re-run the deployment:
 
 The server sleeps when nobody uses it, never runs more than one copy, and only the last two versions
 are kept. The first visit after a break takes longer, so open the site a minute before a demo.
+
+Without an upgrade, the server stops when the free trial ends.
