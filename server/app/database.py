@@ -2,11 +2,20 @@
 """The connection to PostgreSQL and the tables."""
 
 from collections.abc import Iterator
-from datetime import datetime
+from datetime import datetime, time
 from enum import StrEnum
 from functools import lru_cache
 
-from sqlalchemy import DateTime, Engine, Enum, String, create_engine, func
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    Engine,
+    Enum,
+    ForeignKey,
+    String,
+    create_engine,
+    func,
+)
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 
 from app.config import database_url
@@ -39,6 +48,24 @@ class User(Base):
         )
     )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class WorkingHours(Base):
+    """One range of open hours in a week. A day with a break has two rows (TUR-14)."""
+
+    __tablename__ = "working_hours"
+    __table_args__ = (
+        CheckConstraint("weekday BETWEEN 1 AND 7", name="weekday_is_iso"),
+        CheckConstraint("closes > opens", name="closes_after_it_opens"),
+    )
+
+    owner_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    # 1 is Monday and 7 is Sunday, like isoweekday() in Python and DateTime.weekday in Dart.
+    weekday: Mapped[int] = mapped_column(primary_key=True)
+    opens: Mapped[time] = mapped_column(primary_key=True)
+    closes: Mapped[time]
 
 
 @lru_cache

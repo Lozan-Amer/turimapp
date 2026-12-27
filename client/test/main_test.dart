@@ -5,11 +5,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:turimapp/api_client.dart';
 import 'package:turimapp/auth/auth_service.dart';
 import 'package:turimapp/auth/profile_api.dart';
 import 'package:turimapp/auth/session.dart';
 import 'package:turimapp/main.dart';
 import 'package:turimapp/screens/message_screen.dart';
+import 'package:turimapp/working_hours/working_hours_api.dart';
 
 /// Keeps accounts in memory, instead of Firebase.
 class FakeAuth implements AuthService {
@@ -68,19 +70,20 @@ class FakeServer {
 void main() {
   late FakeAuth auth;
   late FakeServer server;
+  late ApiClient apiClient;
   late Session session;
 
   setUp(() {
     auth = FakeAuth();
     server = FakeServer();
-    session = Session(
-      auth,
-      ProfileApi(server.client, 'http://server', auth.token),
-    );
+    apiClient = ApiClient(server.client, 'http://server', auth.token);
+    session = Session(auth, ProfileApi(apiClient));
   });
 
   Future<void> openApp(WidgetTester tester) async {
-    await tester.pumpWidget(TurimApp(home: SessionGate(session)));
+    await tester.pumpWidget(
+      TurimApp(home: SessionGate(session, WorkingHoursApi(apiClient))),
+    );
     await session.restore();
     await tester.pumpAndSettle();
   }
@@ -222,7 +225,7 @@ void main() {
     auth.user = 'dana@example.com';
     server.profiles['Bearer token-of-dana@example.com'] =
         '{"name": "דנה", "role": "owner"}';
-    final api = ProfileApi(server.client, 'http://server', auth.token);
+    final api = ProfileApi(apiClient);
 
     final profile = await api.create(
       const Profile(name: 'דנה', role: Role.customer),
