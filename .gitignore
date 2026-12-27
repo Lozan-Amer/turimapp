@@ -221,3 +221,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# The Python rule 'lib/' above would also hide the Flutter source code
+!client/lib/
