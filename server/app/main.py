@@ -13,6 +13,7 @@ from sqlalchemy.exc import IntegrityError
 from app.auth import DbSession, UserId
 from app.config import cors_origins, firebase_project_id
 from app.database import Role, User, create_tables
+from app.services import router as services_router
 from app.working_hours import router as working_hours_router
 
 
@@ -31,6 +32,7 @@ app.add_middleware(
     allow_headers=["Authorization", "Content-Type"],
 )
 app.include_router(working_hours_router)
+app.include_router(services_router)
 
 
 class ProfileIn(BaseModel):

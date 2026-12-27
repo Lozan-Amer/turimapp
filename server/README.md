@@ -25,10 +25,17 @@ Open http://localhost:8000/docs to see and try the API. The tables are created a
 | `POST /me` | creates my profile: name, and `owner` or `customer` | 201, 401, 409 already exists, 422 wrong input |
 | `GET /me/working-hours` | the weekly hours of my business | 200, 401, 403 not an owner |
 | `PUT /me/working-hours` | replaces my whole week | 200, 401, 403, 422 wrong input |
+| `GET /me/services` | the services of my business, by name | 200, 401, 403 not an owner |
+| `POST /me/services` | adds a service | 201, 401, 403, 409 name already in use, 422 wrong input |
+| `PUT /me/services/{id}` | changes its name and duration | 200, 401, 403, 404 not mine or missing, 409, 422 |
+| `DELETE /me/services/{id}` | deletes it | 204, 401, 403, 404 |
 
 Working hours are a list of ranges: `{"weekday": 7, "opens": "09:00", "closes": "13:00"}`. Day 1 is
 Monday and day 7 is Sunday. A day with a break has two ranges, and a closed day has none. Times are
 quarters of an hour, in the local time of the business, and a range ends on the day it started.
+
+A service is `{"name": "תספורת", "duration_minutes": 45}`. The duration is an estimate, in quarters
+of an hour, from 15 minutes to 8 hours.
 
 To protect a new endpoint, take `UserId` (any signed-in user) or `require_role(Role.OWNER)` from
 `app/auth.py`. A signed-in user with the wrong role gets 403.

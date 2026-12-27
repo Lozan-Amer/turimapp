@@ -13,6 +13,7 @@ import 'screens/auth_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/message_screen.dart';
 import 'screens/profile_screen.dart';
+import 'services/services_api.dart';
 import 'working_hours/working_hours_api.dart';
 
 Future<void> main() async {
@@ -31,7 +32,11 @@ Future<void> main() async {
   final auth = FirebaseAuthService(FirebaseAuth.instance);
   final api = ApiClient(http.Client(), apiUrl, auth.token);
   final session = Session(auth, ProfileApi(api));
-  runApp(TurimApp(home: SessionGate(session, WorkingHoursApi(api))));
+  runApp(
+    TurimApp(
+      home: SessionGate(session, WorkingHoursApi(api), ServicesApi(api)),
+    ),
+  );
   await session.restore();
 }
 
@@ -62,10 +67,16 @@ class TurimApp extends StatelessWidget {
 ///
 /// Hiding a screen is not the protection: the server checks every request.
 class SessionGate extends StatelessWidget {
-  const SessionGate(this.session, this.workingHours, {super.key});
+  const SessionGate(
+    this.session,
+    this.workingHours,
+    this.services, {
+    super.key,
+  });
 
   final Session session;
   final WorkingHoursApi workingHours;
+  final ServicesApi services;
 
   @override
   Widget build(BuildContext context) {
@@ -82,7 +93,7 @@ class SessionGate extends StatelessWidget {
           onRetry: session.restore,
           onSignOut: session.signOut,
         ),
-        SessionStatus.signedIn => HomeScreen(session, workingHours),
+        SessionStatus.signedIn => HomeScreen(session, workingHours, services),
       },
     );
   }

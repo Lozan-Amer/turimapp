@@ -11,6 +11,7 @@ import 'package:turimapp/auth/profile_api.dart';
 import 'package:turimapp/auth/session.dart';
 import 'package:turimapp/main.dart';
 import 'package:turimapp/screens/message_screen.dart';
+import 'package:turimapp/services/services_api.dart';
 import 'package:turimapp/working_hours/working_hours_api.dart';
 
 /// Keeps accounts in memory, instead of Firebase.
@@ -82,7 +83,13 @@ void main() {
 
   Future<void> openApp(WidgetTester tester) async {
     await tester.pumpWidget(
-      TurimApp(home: SessionGate(session, WorkingHoursApi(apiClient))),
+      TurimApp(
+        home: SessionGate(
+          session,
+          WorkingHoursApi(apiClient),
+          ServicesApi(apiClient),
+        ),
+      ),
     );
     await session.restore();
     await tester.pumpAndSettle();

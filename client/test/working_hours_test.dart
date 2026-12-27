@@ -10,6 +10,7 @@ import 'package:turimapp/auth/profile_api.dart';
 import 'package:turimapp/auth/session.dart';
 import 'package:turimapp/main.dart';
 import 'package:turimapp/screens/working_hours_screen.dart';
+import 'package:turimapp/services/services_api.dart';
 import 'package:turimapp/working_hours/working_hours_api.dart';
 
 import 'main_test.dart' show FakeAuth;
@@ -83,7 +84,9 @@ void main() {
   Future<void> openHome(WidgetTester tester) async {
     final session = Session(FakeAuth()..user = 'dana', ProfileApi(api));
     await tester.pumpWidget(
-      TurimApp(home: SessionGate(session, WorkingHoursApi(api))),
+      TurimApp(
+        home: SessionGate(session, WorkingHoursApi(api), ServicesApi(api)),
+      ),
     );
     await session.restore();
     await tester.pumpAndSettle();

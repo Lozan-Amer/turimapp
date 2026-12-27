@@ -3,15 +3,18 @@ import 'package:material_ui/material_ui.dart';
 
 import '../auth/profile_api.dart';
 import '../auth/session.dart';
+import '../services/services_api.dart';
 import '../working_hours/working_hours_api.dart';
+import 'services_screen.dart';
 import 'working_hours_screen.dart';
 
 /// The first screen after sign-in. Later stories fill it with real content.
 class HomeScreen extends StatelessWidget {
-  const HomeScreen(this.session, this.workingHours, {super.key});
+  const HomeScreen(this.session, this.workingHours, this.services, {super.key});
 
   final Session session;
   final WorkingHoursApi workingHours;
+  final ServicesApi services;
 
   @override
   Widget build(BuildContext context) {
@@ -36,7 +39,7 @@ class HomeScreen extends StatelessWidget {
               Role.owner => 'חשבון של בעל/ת עסק. כאן יופיע היומן.',
               Role.customer => 'חשבון של לקוח/ה. כאן יופיעו התורים שלך.',
             }),
-            if (profile.role == Role.owner)
+            if (profile.role == Role.owner) ...[
               FilledButton.tonal(
                 onPressed: () => Navigator.of(context).push(
                   MaterialPageRoute<void>(
@@ -45,6 +48,15 @@ class HomeScreen extends StatelessWidget {
                 ),
                 child: const Text('שעות עבודה'),
               ),
+              FilledButton.tonal(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => ServicesScreen(services),
+                  ),
+                ),
+                child: const Text('שירותים'),
+              ),
+            ],
           ],
         ),
       ),
