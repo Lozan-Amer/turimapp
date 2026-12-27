@@ -5,10 +5,10 @@ checks the signed token that Firebase gives to a signed-in user, so it needs no 
 
 ## First time
 
-1. Install Python 3.13 and PostgreSQL.
-2. Create two databases: `turimapp` for the app and `turimapp_test` for the tests, which delete their tables.
-3. Copy `.env.example` to `.env` and fill it in. Never commit `.env`.
-4. `pip install -r requirements-dev.txt`
+1. Install Python 3.13.
+2. Copy `.env.example` to `.env` and fill it in: the Firebase project ID, and the connection string
+   of the `dev` branch in Neon. Never commit `.env`.
+3. `pip install -r requirements-dev.txt`
 
 ## Run
 
@@ -33,5 +33,6 @@ To protect a new endpoint, take `UserId` (any signed-in user) or `require_role(R
     ruff format --check .
     pytest --cov=app
 
-The tests connect to `postgres:postgres@localhost:5432/turimapp_test`. If your password is
-different, set `TEST_DATABASE_URL`.
+The tests delete their tables, so they never use `DATABASE_URL`. They connect to
+`postgres:postgres@localhost:5432/turimapp_test`, or to `TEST_DATABASE_URL` if it is set. CI starts
+such a database by itself, so you need a local PostgreSQL only to run the tests on your computer.
