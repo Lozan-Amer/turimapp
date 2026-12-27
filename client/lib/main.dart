@@ -1,19 +1,85 @@
-// AI-assisted (Claude), TUR-10. Needs human review.
+// AI-assisted (Claude), TUR-13. Needs human review.
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 
-void main() {
-  runApp(const TurimApp());
+import 'auth/auth_service.dart';
+import 'auth/profile_api.dart';
+import 'auth/session.dart';
+import 'config.dart';
+import 'screens/auth_screen.dart';
+import 'screens/home_screen.dart';
+import 'screens/message_screen.dart';
+import 'screens/profile_screen.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  if (!hasFirebaseConfig) {
+    runApp(
+      const TurimApp(
+        home: MessageScreen(
+          'חסרות הגדרות Firebase. ההסבר נמצא ב-client/README.md.',
+        ),
+      ),
+    );
+    return;
+  }
+  await Firebase.initializeApp(options: firebaseOptions);
+  final auth = FirebaseAuthService(FirebaseAuth.instance);
+  final session = Session(auth, ProfileApi(http.Client(), apiUrl, auth.token));
+  runApp(TurimApp(home: SessionGate(session)));
+  await session.restore();
 }
 
-/// Placeholder screen, so that CI has something real to check.
 class TurimApp extends StatelessWidget {
-  const TurimApp({super.key});
+  const TurimApp({required this.home, super.key});
+
+  final Widget home;
 
   @override
   Widget build(BuildContext context) {
-    return const MaterialApp(
+    return MaterialApp(
       title: 'TurimApp',
-      home: Scaffold(body: Center(child: Text('TurimApp'))),
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        colorSchemeSeed: Colors.teal,
+        inputDecorationTheme: const InputDecorationTheme(
+          border: OutlineInputBorder(),
+        ),
+      ),
+      builder: (context, child) =>
+          Directionality(textDirection: TextDirection.rtl, child: child!),
+      home: home,
+    );
+  }
+}
+
+/// Shows the screen that fits the session, and nothing else.
+///
+/// Hiding a screen is not the protection: the server checks every request.
+class SessionGate extends StatelessWidget {
+  const SessionGate(this.session, {super.key});
+
+  final Session session;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: session,
+      builder: (context, _) => switch (session.status) {
+        SessionStatus.loading => const Scaffold(
+          body: Center(child: CircularProgressIndicator()),
+        ),
+        SessionStatus.signedOut => AuthScreen(session),
+        SessionStatus.needsProfile => ProfileScreen(session),
+        SessionStatus.serverError => MessageScreen(
+          session.errorMessage,
+          onRetry: session.restore,
+          onSignOut: session.signOut,
+        ),
+        SessionStatus.signedIn => HomeScreen(session),
+      },
     );
   }
 }
