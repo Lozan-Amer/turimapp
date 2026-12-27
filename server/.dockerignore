@@ -1,0 +1,5 @@
+# Only what the server needs goes into the image. Above all, never .env.
+*
+!requirements.txt
+!app
+**/__pycache__
