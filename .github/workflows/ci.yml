@@ -1,0 +1,65 @@
+# AI-assisted (Claude), TUR-10. Needs human review.
+# Runs on every Pull Request to main: linter, tests and coverage report.
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  server:
+    name: Server (Python)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Install tools
+        run: pip install -r requirements-dev.txt
+      - name: Linter
+        run: |
+          ruff check .
+          ruff format --check .
+      - name: Tests with coverage
+        run: pytest --cov=app --cov-report=term --cov-report=markdown-append:$GITHUB_STEP_SUMMARY
+
+  client:
+    name: Client (Flutter)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+        working-directory: client
+    steps:
+      - uses: actions/checkout@v7
+      # Not an official GitHub action, so it is pinned to an exact commit (v2.24.0)
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc
+        with:
+          channel: stable
+          flutter-version: "3.50.4"
+          cache: true
+      - name: Install packages
+        run: flutter pub get --enforce-lockfile
+      - name: Linter
+        run: |
+          dart format --output=none --set-exit-if-changed .
+          flutter analyze
+      - name: Tests with coverage
+        run: flutter test --coverage
+      - name: Coverage report
+        run: |
+          awk -F: '/^LF:/ {total += $2} /^LH:/ {hit += $2}
+            END {if (!total) exit 1; printf "Client coverage: %.0f%% (%d of %d lines)\n", 100 * hit / total, hit, total}' \
+            coverage/lcov.info | tee -a "$GITHUB_STEP_SUMMARY"
