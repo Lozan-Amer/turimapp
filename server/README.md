@@ -1,6 +1,38 @@
 # TurimApp server (Python API)
 
-    pip install -r requirements-dev.txt
+FastAPI and PostgreSQL. Firebase Authentication keeps the emails and passwords. This server only
+checks the signed token that Firebase gives to a signed-in user, so it needs no Firebase secret.
+
+## First time
+
+1. Install Python 3.13.
+2. Copy `.env.example` to `.env` and fill it in: the Firebase project ID, and the connection string
+   of the `dev` branch in Neon. Never commit `.env`.
+3. `pip install -r requirements-dev.txt`
+
+## Run
+
+    uvicorn app.main:app --reload --env-file .env
+
+Open http://localhost:8000/docs to see and try the API. The tables are created at startup.
+
+## Endpoints
+
+| Endpoint | What it does | Answers |
+|---|---|---|
+| `GET /health` | says that the server is up | 200 |
+| `GET /me` | my profile | 200, 401 not signed in, 404 no profile yet |
+| `POST /me` | creates my profile: name, and `owner` or `customer` | 201, 401, 409 already exists, 422 wrong input |
+
+To protect a new endpoint, take `UserId` (any signed-in user) or `require_role(Role.OWNER)` from
+`app/auth.py`. A signed-in user with the wrong role gets 403.
+
+## Checks
+
     ruff check .
     ruff format --check .
     pytest --cov=app
+
+The tests delete their tables, so they never use `DATABASE_URL`. They connect to
+`postgres:postgres@localhost:5432/turimapp_test`, or to `TEST_DATABASE_URL` if it is set. CI starts
+such a database by itself, so you need a local PostgreSQL only to run the tests on your computer.

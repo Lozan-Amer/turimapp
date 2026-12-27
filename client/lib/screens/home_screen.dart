@@ -1,0 +1,41 @@
+// AI-assisted (Claude), TUR-13. Needs human review.
+import 'package:material_ui/material_ui.dart';
+
+import '../auth/profile_api.dart';
+import '../auth/session.dart';
+
+/// The first screen after sign-in. Later stories fill it with real content.
+class HomeScreen extends StatelessWidget {
+  const HomeScreen(this.session, {super.key});
+
+  final Session session;
+
+  @override
+  Widget build(BuildContext context) {
+    final profile = session.profile!;
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('TurimApp'),
+        actions: [
+          TextButton(onPressed: session.signOut, child: const Text('התנתקות')),
+        ],
+      ),
+      body: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 8,
+          children: [
+            Text(
+              'שלום ${profile.name}',
+              style: Theme.of(context).textTheme.headlineMedium,
+            ),
+            Text(switch (profile.role) {
+              Role.owner => 'חשבון של בעל/ת עסק. כאן יופיע היומן.',
+              Role.customer => 'חשבון של לקוח/ה. כאן יופיעו התורים שלך.',
+            }),
+          ],
+        ),
+      ),
+    );
+  }
+}
