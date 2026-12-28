@@ -12,7 +12,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 
 from app.auth import DbSession, require_role
-from app.database import Business, Role, Service, WorkingHours
+from app.database import Appointment, Business, Role, Service, WorkingHours
 from app.services import ServiceOut
 from app.working_hours import QuarterHour
 
@@ -69,6 +69,17 @@ def get_business(business_id: UUID, session: DbSession) -> Business:
 ChosenBusiness = Annotated[Business, Depends(get_business)]
 
 
+def get_service(service_id: UUID, business: ChosenBusiness, session: DbSession) -> Service:
+    service = session.get(Service, service_id)
+    if service is None or service.hidden or service.owner_id != business.owner_id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No such service")
+    return service
+
+
+ChosenService = Annotated[Service, Depends(get_service)]
+Now = Annotated[datetime, Depends(get_now)]
+
+
 class FreeDay(BaseModel):
     day: date
     times: list[QuarterHour]
@@ -84,35 +95,41 @@ router = APIRouter(
 @router.get("")
 def get_services(business: ChosenBusiness, session: DbSession) -> list[ServiceOut]:
     rows = session.scalars(
-        select(Service).where(Service.owner_id == business.owner_id).order_by(Service.name)
+        select(Service)
+        .where(Service.owner_id == business.owner_id, Service.hidden.is_(False))
+        .order_by(Service.name)
     )
     return [ServiceOut.model_validate(row) for row in rows]
 
 
 @router.get("/{service_id}/free-times")
 def get_free_times(
-    service_id: UUID,
-    business: ChosenBusiness,
-    session: DbSession,
-    now: Annotated[datetime, Depends(get_now)],
+    service: ChosenService, business: ChosenBusiness, session: DbSession, now: Now
 ) -> list[FreeDay]:
     """Today and the days after it, in order. A day without free times has an empty list."""
-    service = session.get(Service, service_id)
-    if service is None or service.owner_id != business.owner_id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "No such service")
-
     week: dict[int, list[Range]] = {}
     for hours in session.scalars(
         select(WorkingHours).where(WorkingHours.owner_id == business.owner_id)
     ):
         week.setdefault(hours.weekday, []).append((hours.opens, hours.closes))
 
+    # The business does one thing at a time, so an appointment for any service takes its time.
+    taken: dict[date, list[Range]] = {}
+    for appointment in session.scalars(
+        select(Appointment).where(
+            Appointment.business_id == business.id,
+            Appointment.day >= now.date(),
+            Appointment.day < now.date() + timedelta(days=DAYS_AHEAD),
+        )
+    ):
+        taken.setdefault(appointment.day, []).append((appointment.starts, appointment.ends))
+
     days = []
     for offset in range(DAYS_AHEAD):
         day = now.date() + timedelta(days=offset)
-        # There are no appointments yet. The booking story puts the ones of this day here.
-        taken: list[Range] = []
-        times = find_free_times(week.get(day.isoweekday(), []), taken, service.duration_minutes)
+        times = find_free_times(
+            week.get(day.isoweekday(), []), taken.get(day, []), service.duration_minutes
+        )
         if offset == 0:
             times = [start for start in times if start >= now.time()]
         days.append(FreeDay(day=day, times=times))

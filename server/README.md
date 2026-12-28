@@ -14,7 +14,8 @@ checks the signed token that Firebase gives to a signed-in user, so it needs no 
 
     uvicorn app.main:app --reload --env-file .env
 
-Open http://localhost:8000/docs to see and try the API. The tables are created at startup.
+Open http://localhost:8000/docs to see and try the API. The tables are created at startup, and a
+`services` table from before appointments existed gets its new `hidden` column there too.
 
 ## Endpoints
 
@@ -28,11 +29,12 @@ Open http://localhost:8000/docs to see and try the API. The tables are created a
 | `GET /me/services` | the services of my business, by name | 200, 401, 403 not an owner |
 | `POST /me/services` | adds a service | 201, 401, 403, 409 name already in use, 422 wrong input |
 | `PUT /me/services/{id}` | changes its name and duration | 200, 401, 403, 404 not mine or missing, 409, 422 |
-| `DELETE /me/services/{id}` | deletes it | 204, 401, 403, 404 |
+| `DELETE /me/services/{id}` | deletes it. Appointments that were already booked for it stay | 204, 401, 403, 404 |
 | `PUT /me/business` | sets the name of my business | 200, 401, 403 not an owner, 422 wrong input |
 | `GET /businesses` | all the businesses, by name | 200, 401, 403 not a customer |
 | `GET /businesses/{id}/services` | the services of a business, by name | 200, 401, 403 not a customer, 404 no such business |
 | `GET /businesses/{id}/services/{id}/free-times` | when the service can start, for today and the next 13 days | 200, 401, 403 not a customer, 404 no such business or service |
+| `POST /businesses/{id}/services/{id}/appointments` | books one of the free times for me | 201, 401, 403 not a customer, 404 no such business or service, 409 this time is not free, 422 wrong input |
 
 `business_name` in `GET /me` is null for a customer, and for an owner who signed up before the field
 existed. The app asks such an owner for the name, and only then does the business join the list.
@@ -46,8 +48,13 @@ of an hour, from 15 minutes to 8 hours.
 
 Free times are a list of days: `{"day": "2026-12-29", "times": ["09:00", "09:15"]}`. A day without
 free times has an empty list. The whole service has to fit inside the working hours, and today's
-list starts from the present time in Israel. The calculation in `app/free_times.py` already skips
-hours that are taken, but there are no appointments yet, so nothing is taken for now.
+list starts from the present time in Israel. Hours that are taken by an appointment, for any
+service of the business, are not free. The calculation is in `app/free_times.py`.
+
+To book, send one of the free times: `{"day": "2026-12-29", "starts": "09:15"}`. The answer also has
+the `id` of the appointment and when it `ends`. The end is saved with the appointment, so changing
+the duration of a service later does not move it. Two customers who book the same time at the very
+same moment can still both succeed. Preventing that is a separate story.
 
 To protect a new endpoint, take `UserId` (any signed-in user) or `require_role(Role.OWNER)` from
 `app/auth.py`. A signed-in user with the wrong role gets 403.

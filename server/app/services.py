@@ -31,12 +31,12 @@ class ServiceOut(ServiceIn):
 
 
 # The owner comes from the checked token and never from the request. A service of another
-# business gets the same 404 as a service that does not exist.
+# business gets the same 404 as a service that does not exist, and so does a deleted one.
 
 
 def get_my_service(service_id: UUID, owner: Owner, session: DbSession) -> Service:
     service = session.get(Service, service_id)
-    if service is None or service.owner_id != owner.id:
+    if service is None or service.hidden or service.owner_id != owner.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No such service")
     return service
 
@@ -54,7 +54,9 @@ def _commit(session: Session) -> None:
 @router.get("")
 def get_my_services(owner: Owner, session: DbSession) -> list[ServiceOut]:
     rows = session.scalars(
-        select(Service).where(Service.owner_id == owner.id).order_by(Service.name)
+        select(Service)
+        .where(Service.owner_id == owner.id, Service.hidden.is_(False))
+        .order_by(Service.name)
     )
     return [ServiceOut.model_validate(row) for row in rows]
 
@@ -77,5 +79,6 @@ def change_service(details: ServiceIn, service: MyService, session: DbSession) -
 
 @router.delete("/{service_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_service(service: MyService, session: DbSession) -> None:
-    session.delete(service)
+    """Hide it from everyone. The appointments that customers already booked for it stay."""
+    service.hidden = True
     session.commit()

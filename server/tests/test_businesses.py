@@ -16,7 +16,7 @@ MY_URL = "/me/business"
 def old_owner(client, as_user):
     """An owner who signed up before TUR-34, in a database that had no table for businesses."""
     with get_engine().begin() as connection:
-        connection.execute(text("DROP TABLE businesses"))
+        connection.execute(text("DROP TABLE appointments, businesses"))
         connection.execute(
             text("INSERT INTO users (id, name, role) VALUES ('old', 'Old', 'owner')")
         )

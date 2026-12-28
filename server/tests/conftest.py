@@ -3,6 +3,7 @@
 
 import os
 import time
+from datetime import datetime
 
 import jwt
 import pytest
@@ -17,6 +18,7 @@ os.environ["FIREBASE_PROJECT_ID"] = "test-project"
 
 from app.auth import get_google_keys
 from app.database import Base, get_engine
+from app.free_times import BUSINESS_TIME_ZONE, get_now
 from app.main import app
 
 GOOGLE_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
@@ -75,3 +77,66 @@ def sign_up(client, as_user):
         return headers
 
     return create
+
+
+TUESDAY, SUNDAY = 2, 7
+
+
+@pytest.fixture
+def set_now(client):
+    """Stop the clock of the business. 2026-12-29 is a Tuesday."""
+
+    def stop(text):
+        now = datetime.fromisoformat(text).replace(tzinfo=BUSINESS_TIME_ZONE)
+        app.dependency_overrides[get_now] = lambda: now
+
+    stop("2026-12-29T08:00")
+    return stop
+
+
+@pytest.fixture
+def open_business(client, sign_up, set_now):
+    """A business that works on Tuesday and Sunday, with one service of 45 minutes."""
+
+    def create(owner_id="dana"):
+        owner = sign_up(owner_id)
+        week = [
+            {"weekday": TUESDAY, "opens": "09:00", "closes": "10:00"},
+            {"weekday": SUNDAY, "opens": "16:00", "closes": "17:00"},
+        ]
+        assert client.put("/me/working-hours", json=week, headers=owner).status_code == 200
+        haircut = {"name": "תספורת", "duration_minutes": 45}
+        service = client.post("/me/services", json=haircut, headers=owner).json()
+        return owner, service
+
+    return create
+
+
+@pytest.fixture
+def noa(sign_up):
+    return sign_up("noa", role="customer")
+
+
+@pytest.fixture
+def services_url(client):
+    """The address where a customer finds the services of a business."""
+
+    def find(customer, owner_id="dana"):
+        businesses = client.get("/businesses", headers=customer).json()
+        [found] = [b["id"] for b in businesses if b["name"] == f"The business of {owner_id}"]
+        return f"/businesses/{found}/services"
+
+    return find
+
+
+@pytest.fixture
+def free_days(client, services_url):
+    """The days that have free times, as a customer sees them."""
+
+    def load(customer, service, owner_id="dana"):
+        url = f"{services_url(customer, owner_id)}/{service['id']}/free-times"
+        response = client.get(url, headers=customer)
+        assert response.status_code == 200
+        return {day["day"]: day["times"] for day in response.json() if day["times"]}
+
+    return load
