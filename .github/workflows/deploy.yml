@@ -73,9 +73,11 @@ jobs:
           project_id: ${{ vars.GCP_PROJECT_ID }}
           region: ${{ env.REGION }}
           image: ${{ steps.image.outputs.name }}
+          # "\," keeps the comma inside the value. A plain comma starts a new variable, even in quotes.
           env_vars: |-
             FIREBASE_PROJECT_ID=${{ vars.GCP_PROJECT_ID }}
-            CORS_ORIGINS="https://${{ vars.GCP_PROJECT_ID }}.web.app,https://${{ vars.GCP_PROJECT_ID }}.firebaseapp.com"
+            CORS_ORIGINS=https://${{ vars.GCP_PROJECT_ID }}.web.app\,https://${{ vars.GCP_PROJECT_ID }}.firebaseapp.com
+          env_vars_update_strategy: overwrite # the server gets exactly these, and nothing from older deployments
           secrets: |-
             DATABASE_URL=DATABASE_URL:latest
           flags: >-
@@ -87,6 +89,19 @@ jobs:
         env:
           URL: ${{ steps.server.outputs.url }}
         run: curl --fail --silent --show-error --retry 5 --retry-all-errors --max-time 30 "$URL/health"
+
+      # A browser asks this before it sends a request from the site. curl alone would not notice a refusal.
+      - name: Check that the site may call the server
+        env:
+          URL: ${{ steps.server.outputs.url }}
+        run: |
+          for site in "https://$PROJECT.web.app" "https://$PROJECT.firebaseapp.com"; do
+            curl --fail --silent --show-error --max-time 30 --request OPTIONS "$URL/me" \
+              --header "Origin: $site" \
+              --header "Access-Control-Request-Method: POST" \
+              --header "Access-Control-Request-Headers: authorization,content-type" \
+              --dump-header - --output /dev/null | grep --ignore-case "^access-control-allow-origin: $site"
+          done
 
       # Not an official GitHub action, so it is pinned to an exact commit (v2.24.0), like in ci.yml
       - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc
