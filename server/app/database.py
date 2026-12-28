@@ -18,7 +18,7 @@ from sqlalchemy import (
     create_engine,
     func,
 )
-from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship
 
 from app.config import database_url
 
@@ -50,6 +50,24 @@ class User(Base):
         )
     )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # Only for an owner. Missing when the owner signed up before TUR-34 and gave no name yet.
+    business: Mapped["Business | None"] = relationship()
+
+    @property
+    def business_name(self) -> str | None:
+        return self.business.name if self.business else None
+
+
+class Business(Base):
+    """The business of an owner, as customers see it (TUR-34)."""
+
+    __tablename__ = "businesses"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    # Unique, so an owner has one business.
+    owner_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), unique=True)
+    # Not unique: two businesses may have the same name.
+    name: Mapped[str] = mapped_column(String(80))
 
 
 class WorkingHours(Base):

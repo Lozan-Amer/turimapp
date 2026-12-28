@@ -17,11 +17,13 @@ class ProfileScreen extends StatefulWidget {
 
 class _ProfileScreenState extends State<ProfileScreen> {
   final _name = TextEditingController();
+  final _businessName = TextEditingController();
   Role _role = Role.customer;
 
   @override
   void dispose() {
     _name.dispose();
+    _businessName.dispose();
     super.dispose();
   }
 
@@ -35,11 +37,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
           role: _role,
           onChanged: (role) => setState(() => _role = role),
         ),
-        NameField(_name, onSubmit: submit),
+        NameField(_name, onSubmit: _role == Role.owner ? null : submit),
+        if (_role == Role.owner)
+          BusinessNameField(_businessName, onSubmit: submit),
       ],
       submitLabel: 'שמירה',
       onSubmit: () => widget.session.createProfile(
-        Profile(name: _name.text.trim(), role: _role),
+        Profile(
+          name: _name.text.trim(),
+          role: _role,
+          businessName: _role == Role.owner ? _businessName.text.trim() : null,
+        ),
       ),
       footer: [
         TextButton(

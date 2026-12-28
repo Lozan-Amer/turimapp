@@ -6,10 +6,13 @@ import '../api_client.dart';
 enum Role { owner, customer }
 
 class Profile {
-  const Profile({required this.name, required this.role});
+  const Profile({required this.name, required this.role, this.businessName});
 
   final String name;
   final Role role;
+
+  /// Null for a customer, and for an owner who did not give it yet.
+  final String? businessName;
 }
 
 /// Talks to our FastAPI server about the profile of the signed-in user.
@@ -28,6 +31,7 @@ class ProfileApi {
     final response = await _api.send('POST', '/me', {
       'name': profile.name,
       'role': profile.role.name,
+      'business_name': ?profile.businessName,
     });
     if (response.statusCode == 409) {
       // An earlier try did reach the server, so the profile is there.
@@ -36,11 +40,18 @@ class ProfileApi {
     return _read(response);
   }
 
+  /// Saves the name of the owner's business, and returns the new profile.
+  Future<Profile> nameBusiness(String name) async {
+    ApiClient.read(await _api.send('PUT', '/me/business', {'name': name}));
+    return _read(await _api.send('GET', '/me'));
+  }
+
   Profile _read(http.Response response) {
     final json = ApiClient.read(response) as Map;
     return Profile(
       name: json['name'] as String,
       role: Role.values.byName(json['role'] as String),
+      businessName: json['business_name'] as String?,
     );
   }
 }

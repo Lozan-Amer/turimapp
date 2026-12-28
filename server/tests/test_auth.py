@@ -84,10 +84,9 @@ def owners_only(client):
     return TestClient(small_app)
 
 
-def test_owner_may_use_an_owner_endpoint(client, owners_only, as_user):
-    client.post("/me", json={"name": "Dana", "role": "owner"}, headers=as_user())
-    response = owners_only.get("/owners-only", headers=as_user())
-    assert (response.status_code, response.json()) == (200, {"name": "Dana"})
+def test_owner_may_use_an_owner_endpoint(owners_only, sign_up):
+    response = owners_only.get("/owners-only", headers=sign_up("dana"))
+    assert (response.status_code, response.json()) == (200, {"name": "dana"})
 
 
 def test_customer_gets_403_from_an_owner_endpoint(client, owners_only, as_user):

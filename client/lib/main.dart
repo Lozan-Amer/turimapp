@@ -8,8 +8,10 @@ import 'api_client.dart';
 import 'auth/auth_service.dart';
 import 'auth/profile_api.dart';
 import 'auth/session.dart';
+import 'businesses/businesses_api.dart';
 import 'config.dart';
 import 'screens/auth_screen.dart';
+import 'screens/business_name_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/message_screen.dart';
 import 'screens/profile_screen.dart';
@@ -34,7 +36,12 @@ Future<void> main() async {
   final session = Session(auth, ProfileApi(api));
   runApp(
     TurimApp(
-      home: SessionGate(session, WorkingHoursApi(api), ServicesApi(api)),
+      home: SessionGate(
+        session,
+        WorkingHoursApi(api),
+        ServicesApi(api),
+        BusinessesApi(api),
+      ),
     ),
   );
   await session.restore();
@@ -70,13 +77,15 @@ class SessionGate extends StatelessWidget {
   const SessionGate(
     this.session,
     this.workingHours,
-    this.services, {
+    this.services,
+    this.businesses, {
     super.key,
   });
 
   final Session session;
   final WorkingHoursApi workingHours;
   final ServicesApi services;
+  final BusinessesApi businesses;
 
   @override
   Widget build(BuildContext context) {
@@ -88,12 +97,18 @@ class SessionGate extends StatelessWidget {
         ),
         SessionStatus.signedOut => AuthScreen(session),
         SessionStatus.needsProfile => ProfileScreen(session),
+        SessionStatus.needsBusinessName => BusinessNameScreen(session),
         SessionStatus.serverError => MessageScreen(
           session.errorMessage,
           onRetry: session.restore,
           onSignOut: session.signOut,
         ),
-        SessionStatus.signedIn => HomeScreen(session, workingHours, services),
+        SessionStatus.signedIn => HomeScreen(
+          session,
+          workingHours,
+          services,
+          businesses,
+        ),
       },
     );
   }
