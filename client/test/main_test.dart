@@ -9,6 +9,7 @@ import 'package:turimapp/api_client.dart';
 import 'package:turimapp/auth/auth_service.dart';
 import 'package:turimapp/auth/profile_api.dart';
 import 'package:turimapp/auth/session.dart';
+import 'package:turimapp/businesses/businesses_api.dart';
 import 'package:turimapp/main.dart';
 import 'package:turimapp/screens/message_screen.dart';
 import 'package:turimapp/services/services_api.dart';
@@ -58,6 +59,12 @@ class FakeServer {
   late final client = MockClient((request) async {
     if (down) throw http.ClientException('no connection');
     final token = request.headers['Authorization']!;
+    if (request.url.path == '/me/business') {
+      final name = (jsonDecode(request.body) as Map)['name'];
+      final old = jsonDecode(profiles[token]!) as Map;
+      profiles[token] = jsonEncode({...old, 'business_name': name});
+      return http.Response('{}', 200);
+    }
     if (request.method == 'POST') {
       if (profiles.containsKey(token)) return http.Response('{}', 409);
       profiles[token] = request.body;
@@ -88,6 +95,7 @@ void main() {
           session,
           WorkingHoursApi(apiClient),
           ServicesApi(apiClient),
+          BusinessesApi(apiClient),
         ),
       ),
     );
@@ -110,6 +118,7 @@ void main() {
     await tap(tester, find.text('אין לי חשבון, להרשמה'));
     if (owner) await tap(tester, find.text('בעל/ת עסק'));
     await fill(tester, 'שם', 'דנה');
+    if (owner) await fill(tester, 'שם העסק', 'המספרה של דנה');
     await fill(tester, 'מייל', 'dana@example.com');
     await fill(tester, 'סיסמה', 'password1');
     await tap(tester, button('הרשמה'));
@@ -140,7 +149,67 @@ void main() {
     expect(jsonDecode(server.profiles.values.single), {
       'name': 'דנה',
       'role': 'owner',
+      'business_name': 'המספרה של דנה',
     });
+    expect(find.text('המספרה של דנה'), findsOneWidget);
+  });
+
+  testWidgets('an owner cannot sign up without a business name', (
+    tester,
+  ) async {
+    await openApp(tester);
+    await tap(tester, find.text('אין לי חשבון, להרשמה'));
+    expect(find.text('שם העסק'), findsNothing);
+    await tap(tester, find.text('בעל/ת עסק'));
+    await tap(tester, button('הרשמה'));
+
+    expect(find.text('צריך למלא את שם העסק.'), findsOneWidget);
+    expect(auth.accounts, isEmpty);
+  });
+
+  testWidgets('a business name typed before switching to customer is dropped', (
+    tester,
+  ) async {
+    await openApp(tester);
+    await tap(tester, find.text('אין לי חשבון, להרשמה'));
+    await tap(tester, find.text('בעל/ת עסק'));
+    await fill(tester, 'שם העסק', 'המספרה');
+    await tap(tester, find.text('לקוח/ה'));
+    await fill(tester, 'שם', 'נועה');
+    await fill(tester, 'מייל', 'noa@example.com');
+    await fill(tester, 'סיסמה', 'password1');
+    await tap(tester, button('הרשמה'));
+
+    expect(jsonDecode(server.profiles.values.single), {
+      'name': 'נועה',
+      'role': 'customer',
+    });
+  });
+
+  testWidgets('an owner from before TUR-34 gives the business name once', (
+    tester,
+  ) async {
+    auth.user = 'saeed@example.com';
+    server.profiles['Bearer token-of-saeed@example.com'] =
+        '{"name": "סעיד", "role": "owner", "business_name": null}';
+    await openApp(tester);
+    expect(find.text('איך קוראים לעסק?'), findsOneWidget);
+    await tap(tester, button('שמירה'));
+    expect(find.text('צריך למלא את שם העסק.'), findsOneWidget);
+
+    await fill(tester, 'שם העסק', ' המספרה של סעיד ');
+    server.down = true;
+    await tap(tester, button('שמירה'));
+    expect(find.textContaining('אין חיבור לשרת'), findsOneWidget);
+
+    server.down = false;
+    await tap(tester, button('שמירה'));
+    expect(find.text('שלום סעיד'), findsOneWidget);
+    expect(find.text('המספרה של סעיד'), findsOneWidget);
+
+    await session.restore();
+    await tester.pumpAndSettle();
+    expect(find.text('שלום סעיד'), findsOneWidget);
   });
 
   testWidgets('a returning user stays signed in', (tester) async {
@@ -195,6 +264,22 @@ void main() {
     server.down = false;
     await tap(tester, button('שמירה'));
     expect(find.text('שלום דנה'), findsOneWidget);
+  });
+
+  testWidgets('an owner finishes a sign-up that lost the server', (
+    tester,
+  ) async {
+    server.down = true;
+    await openApp(tester);
+    await signUp(tester, owner: true);
+    server.down = false;
+
+    await fill(tester, 'שם', 'דנה');
+    await tap(tester, find.text('בעל/ת עסק'));
+    await fill(tester, 'שם העסק', 'המספרה של דנה');
+    await tap(tester, button('שמירה'));
+    expect(find.text('שלום דנה'), findsOneWidget);
+    expect(find.text('המספרה של דנה'), findsOneWidget);
   });
 
   testWidgets('when the server is down, the user can retry', (tester) async {

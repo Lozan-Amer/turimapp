@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:turimapp/api_client.dart';
 import 'package:turimapp/auth/profile_api.dart';
 import 'package:turimapp/auth/session.dart';
+import 'package:turimapp/businesses/businesses_api.dart';
 import 'package:turimapp/main.dart';
 import 'package:turimapp/screens/services_screen.dart';
 import 'package:turimapp/services/services_api.dart';
@@ -25,7 +26,10 @@ void main() {
   http.Response answer(http.Request request) {
     final path = request.url.pathSegments;
     if (path.length == 1) {
-      return http.Response('{"name": "Dana", "role": "$role"}', 200);
+      return http.Response(
+        '{"name": "Dana", "role": "$role", "business_name": "Hair"}',
+        200,
+      );
     }
     if (request.method == 'GET') {
       return http.Response.bytes(
@@ -79,7 +83,12 @@ void main() {
     final session = Session(FakeAuth()..user = 'dana', ProfileApi(api));
     await tester.pumpWidget(
       TurimApp(
-        home: SessionGate(session, WorkingHoursApi(api), ServicesApi(api)),
+        home: SessionGate(
+          session,
+          WorkingHoursApi(api),
+          ServicesApi(api),
+          BusinessesApi(api),
+        ),
       ),
     );
     await session.restore();

@@ -3,16 +3,18 @@
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import Annotated
+from typing import Annotated, Self
 
 from fastapi import FastAPI, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, ConfigDict, StringConstraints
+from pydantic import BaseModel, ConfigDict, StringConstraints, model_validator
 from sqlalchemy.exc import IntegrityError
 
 from app.auth import DbSession, UserId
+from app.businesses import BusinessName
+from app.businesses import router as businesses_router
 from app.config import cors_origins, firebase_project_id
-from app.database import Role, User, create_tables
+from app.database import Business, Role, User, create_tables
 from app.services import router as services_router
 from app.working_hours import router as working_hours_router
 
@@ -33,11 +35,19 @@ app.add_middleware(
 )
 app.include_router(working_hours_router)
 app.include_router(services_router)
+app.include_router(businesses_router)
 
 
 class ProfileIn(BaseModel):
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
     role: Role
+    business_name: BusinessName | None = None
+
+    @model_validator(mode="after")
+    def _only_an_owner_has_a_business(self) -> Self:
+        if (self.role == Role.OWNER) != (self.business_name is not None):
+            raise ValueError("An owner needs a business name, and a customer has none")
+        return self
 
 
 class ProfileOut(BaseModel):
@@ -45,6 +55,8 @@ class ProfileOut(BaseModel):
 
     name: str
     role: Role
+    # Null for a customer, and for an owner who still has to give it with PUT /me/business.
+    business_name: str | None
 
 
 @app.get("/health")
@@ -67,6 +79,8 @@ def get_my_profile(user_id: UserId, session: DbSession) -> ProfileOut:
 @app.post("/me", status_code=status.HTTP_201_CREATED)
 def create_my_profile(profile: ProfileIn, user_id: UserId, session: DbSession) -> ProfileOut:
     user = User(id=user_id, name=profile.name, role=profile.role)
+    if profile.business_name is not None:
+        user.business = Business(name=profile.business_name)
     session.add(user)
     try:
         session.commit()

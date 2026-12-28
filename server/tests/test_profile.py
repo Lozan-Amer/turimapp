@@ -9,28 +9,31 @@ def test_health_needs_no_sign_in(client):
     assert (response.status_code, response.json()) == (200, {"status": "ok"})
 
 
-@pytest.mark.parametrize("role", ["owner", "customer"])
-def test_new_user_creates_a_profile_and_sees_it(client, as_user, role):
+@pytest.mark.parametrize(
+    ("role", "business_name"), [("owner", "המספרה של דנה"), ("customer", None)]
+)
+def test_new_user_creates_a_profile_and_sees_it(client, as_user, role, business_name):
     assert client.get("/me", headers=as_user()).status_code == 404
 
-    created = client.post("/me", json={"name": "  Dana ", "role": role}, headers=as_user())
+    profile = {"name": "Dana", "role": role, "business_name": business_name}
+    created = client.post("/me", json=profile | {"name": "  Dana "}, headers=as_user())
 
-    assert created.status_code == 201
-    assert client.get("/me", headers=as_user()).json() == {"name": "Dana", "role": role}
+    assert (created.status_code, created.json()) == (201, profile)
+    assert client.get("/me", headers=as_user()).json() == profile
 
 
-def test_every_user_sees_only_their_own_profile(client, as_user):
-    client.post("/me", json={"name": "Dana", "role": "owner"}, headers=as_user("dana"))
-    client.post("/me", json={"name": "Noa", "role": "customer"}, headers=as_user("noa"))
+def test_every_user_sees_only_their_own_profile(client, sign_up):
+    dana, noa = sign_up("dana"), sign_up("noa", role="customer")
 
-    assert client.get("/me", headers=as_user("dana")).json()["name"] == "Dana"
-    assert client.get("/me", headers=as_user("noa")).json()["name"] == "Noa"
+    assert client.get("/me", headers=dana).json()["name"] == "dana"
+    assert client.get("/me", headers=noa).json()["name"] == "noa"
 
 
 def test_a_customer_cannot_become_an_owner(client, as_user):
     client.post("/me", json={"name": "Noa", "role": "customer"}, headers=as_user())
 
-    again = client.post("/me", json={"name": "Noa", "role": "owner"}, headers=as_user())
+    owner = {"name": "Noa", "role": "owner", "business_name": "Noa's"}
+    again = client.post("/me", json=owner, headers=as_user())
 
     assert again.status_code == 409
     assert client.get("/me", headers=as_user()).json()["role"] == "customer"
@@ -39,12 +42,25 @@ def test_a_customer_cannot_become_an_owner(client, as_user):
 @pytest.mark.parametrize(
     "profile",
     [
-        {"name": "   ", "role": "owner"},
-        {"name": "x" * 81, "role": "owner"},
+        {"name": "   ", "role": "customer"},
+        {"name": "x" * 81, "role": "customer"},
         {"name": "Dana", "role": "admin"},
         {"name": "Dana"},
+        {"name": "Dana", "role": "owner"},
+        {"name": "Dana", "role": "owner", "business_name": "  "},
+        {"name": "Dana", "role": "owner", "business_name": "x" * 81},
+        {"name": "Dana", "role": "customer", "business_name": "Dana's"},
     ],
-    ids=["empty name", "long name", "unknown role", "no role"],
+    ids=[
+        "empty name",
+        "long name",
+        "unknown role",
+        "no role",
+        "owner without a business",
+        "empty business name",
+        "long business name",
+        "customer with a business",
+    ],
 )
 def test_wrong_input_gets_422(client, as_user, profile):
     assert client.post("/me", json=profile, headers=as_user()).status_code == 422

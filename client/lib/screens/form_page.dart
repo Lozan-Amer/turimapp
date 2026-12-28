@@ -114,6 +114,30 @@ class NameField extends StatelessWidget {
   }
 }
 
+/// The name of the business, as customers see it (TUR-34).
+class BusinessNameField extends StatelessWidget {
+  const BusinessNameField(this.controller, {this.onSubmit, super.key});
+
+  final TextEditingController controller;
+  final VoidCallback? onSubmit;
+
+  @override
+  Widget build(BuildContext context) {
+    return TextFormField(
+      controller: controller,
+      decoration: const InputDecoration(
+        labelText: 'שם העסק',
+        hintText: 'למשל: המספרה של דנה',
+      ),
+      autofillHints: const [AutofillHints.organizationName],
+      maxLength: 80,
+      onFieldSubmitted: (_) => onSubmit?.call(),
+      validator: (value) =>
+          value!.trim().isEmpty ? 'צריך למלא את שם העסק.' : null,
+    );
+  }
+}
+
 class RoleField extends StatelessWidget {
   const RoleField({required this.role, required this.onChanged, super.key});
 

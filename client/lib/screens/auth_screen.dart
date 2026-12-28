@@ -19,6 +19,7 @@ class AuthScreen extends StatefulWidget {
 
 class _AuthScreenState extends State<AuthScreen> {
   final _name = TextEditingController();
+  final _businessName = TextEditingController();
   final _email = TextEditingController();
   final _password = TextEditingController();
   Role _role = Role.customer;
@@ -27,6 +28,7 @@ class _AuthScreenState extends State<AuthScreen> {
   @override
   void dispose() {
     _name.dispose();
+    _businessName.dispose();
     _email.dispose();
     _password.dispose();
     super.dispose();
@@ -42,7 +44,13 @@ class _AuthScreenState extends State<AuthScreen> {
         await session.signUp(
           email,
           _password.text,
-          Profile(name: _name.text.trim(), role: _role),
+          Profile(
+            name: _name.text.trim(),
+            role: _role,
+            businessName: _role == Role.owner
+                ? _businessName.text.trim()
+                : null,
+          ),
         );
       case _Mode.resetPassword:
         await session.sendPasswordReset(email);
@@ -117,6 +125,7 @@ class _AuthScreenState extends State<AuthScreen> {
             onChanged: (role) => setState(() => _role = role),
           ),
           NameField(_name),
+          if (_role == Role.owner) BusinessNameField(_businessName),
           emailField(),
           passwordField(submit),
         ],

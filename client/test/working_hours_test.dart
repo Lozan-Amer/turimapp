@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:turimapp/api_client.dart';
 import 'package:turimapp/auth/profile_api.dart';
 import 'package:turimapp/auth/session.dart';
+import 'package:turimapp/businesses/businesses_api.dart';
 import 'package:turimapp/main.dart';
 import 'package:turimapp/screens/working_hours_screen.dart';
 import 'package:turimapp/services/services_api.dart';
@@ -30,7 +31,10 @@ void main() {
       MockClient((request) async {
         if (down) throw http.ClientException('no connection');
         if (request.url.path == '/me') {
-          return http.Response('{"name": "Dana", "role": "$role"}', 200);
+          return http.Response(
+            '{"name": "Dana", "role": "$role", "business_name": "Hair"}',
+            200,
+          );
         }
         if (request.method == 'PUT') saved = jsonDecode(request.body) as List;
         return http.Response(jsonEncode(saved), 200);
@@ -85,7 +89,12 @@ void main() {
     final session = Session(FakeAuth()..user = 'dana', ProfileApi(api));
     await tester.pumpWidget(
       TurimApp(
-        home: SessionGate(session, WorkingHoursApi(api), ServicesApi(api)),
+        home: SessionGate(
+          session,
+          WorkingHoursApi(api),
+          ServicesApi(api),
+          BusinessesApi(api),
+        ),
       ),
     );
     await session.restore();

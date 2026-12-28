@@ -12,6 +12,9 @@ enum SessionStatus {
   /// It happens when the connection drops in the middle of a sign-up.
   needsProfile,
 
+  /// An owner who signed up before businesses had a name (TUR-34).
+  needsBusinessName,
+
   /// Signed in, but our server did not answer.
   serverError,
   signedIn,
@@ -55,8 +58,11 @@ class Session extends ChangeNotifier {
   }
 
   Future<void> createProfile(Profile newProfile) async {
-    profile = await _profiles.create(newProfile);
-    _change(SessionStatus.signedIn);
+    _enter(await _profiles.create(newProfile));
+  }
+
+  Future<void> nameBusiness(String name) async {
+    _enter(await _profiles.nameBusiness(name));
   }
 
   Future<void> sendPasswordReset(String email) =>
@@ -70,14 +76,22 @@ class Session extends ChangeNotifier {
 
   Future<void> _loadProfile() async {
     try {
-      profile = await _profiles.load();
-      _change(
-        profile == null ? SessionStatus.needsProfile : SessionStatus.signedIn,
-      );
+      _enter(await _profiles.load());
     } on AppError catch (error) {
       errorMessage = error.message;
       _change(SessionStatus.serverError);
     }
+  }
+
+  /// Goes to the app itself, or to the step that is still missing.
+  void _enter(Profile? loaded) {
+    profile = loaded;
+    _change(switch (loaded) {
+      null => SessionStatus.needsProfile,
+      Profile(role: Role.owner, businessName: null) =>
+        SessionStatus.needsBusinessName,
+      _ => SessionStatus.signedIn,
+    });
   }
 
   void _change(SessionStatus newStatus) {

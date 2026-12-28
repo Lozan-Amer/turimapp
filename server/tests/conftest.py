@@ -68,7 +68,10 @@ def sign_up(client, as_user):
 
     def create(user_id="dana", role="owner"):
         headers = as_user(user_id)
-        client.post("/me", json={"name": user_id, "role": role}, headers=headers)
+        profile = {"name": user_id, "role": role}
+        if role == "owner":
+            profile["business_name"] = f"The business of {user_id}"
+        assert client.post("/me", json=profile, headers=headers).status_code == 201
         return headers
 
     return create
