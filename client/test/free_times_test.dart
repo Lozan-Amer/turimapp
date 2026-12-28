@@ -1,4 +1,5 @@
-// AI-assisted (Claude), TUR-16. Needs human review.
+// AI-assisted (Claude), TUR-16 and TUR-17. Needs human review.
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -14,10 +15,20 @@ void main() {
   /// What the server answers to each path. Any other path gets 404.
   late Map<String, Object> answers;
   late bool down;
+
+  /// The appointments that the client asked for.
+  late List<Object?> booked;
+
+  /// The status of the answer to a booking.
+  late int bookingStatus;
+
+  /// When it is set, the server waits for it before it answers a booking.
+  Completer<void>? hold;
   late BusinessesApi api;
 
   const services = '/businesses/b1/services';
   const freeTimes = '$services/s1/free-times';
+  const appointments = '$services/s1/appointments';
 
   setUp(() {
     answers = {
@@ -42,10 +53,19 @@ void main() {
       ],
     };
     down = false;
+    booked = [];
+    bookingStatus = 201;
+    hold = null;
     api = BusinessesApi(
       ApiClient(
         MockClient((request) async {
           if (down) throw http.ClientException('no connection');
+          if (request.method == 'POST') {
+            expect(request.url.path, appointments);
+            booked.add(jsonDecode(request.body));
+            await hold?.future;
+            return http.Response('{}', bookingStatus);
+          }
           final answer = answers[request.url.path];
           return http.Response.bytes(
             utf8.encode(jsonEncode(answer)),
@@ -86,7 +106,71 @@ void main() {
     expect(find.text('09:00'), findsNothing);
     await tap(tester, '16:00');
     expect(find.text('בחרת: יום חמישי 31.12 בשעה 16:00.'), findsOneWidget);
-    expect(find.textContaining('התור עוד לא נקבע'), findsOneWidget);
+    expect(booked, isEmpty);
+  });
+
+  Future<void> chooseTime(WidgetTester tester) async {
+    await openBusiness(tester);
+    await tap(tester, 'תספורת');
+    expect(find.text('קביעת התור'), findsNothing);
+    await tap(tester, 'חמישי 31.12');
+    await tap(tester, '16:00');
+  }
+
+  testWidgets('a customer books the chosen time', (tester) async {
+    await chooseTime(tester);
+    await tap(tester, 'קביעת התור');
+
+    expect(booked, [
+      {'day': '2026-12-31', 'starts': '16:00'},
+    ]);
+    expect(find.text('התור נקבע!'), findsOneWidget);
+    expect(find.text('המספרה של דנה'), findsOneWidget);
+    expect(find.text('תספורת, 45 דקות'), findsOneWidget);
+    expect(find.text('יום חמישי 31.12 בשעה 16:00'), findsOneWidget);
+
+    await tap(tester, 'חזרה למסך הראשי');
+    expect(find.text('בחירת עסק'), findsOneWidget);
+  });
+
+  testWidgets('a second tap does not book twice', (tester) async {
+    hold = Completer();
+    await chooseTime(tester);
+    await tester.tap(find.text('קביעת התור'));
+    await tester.pump();
+    await tester.tap(find.text('רק רגע…'));
+    hold!.complete();
+    await tester.pumpAndSettle();
+    expect(booked, hasLength(1));
+    expect(find.text('התור נקבע!'), findsOneWidget);
+  });
+
+  testWidgets('when booking fails, the customer sees it and can retry', (
+    tester,
+  ) async {
+    await chooseTime(tester);
+    down = true;
+    await tap(tester, 'קביעת התור');
+    expect(find.textContaining('אין חיבור לשרת'), findsOneWidget);
+    expect(find.text('התור נקבע!'), findsNothing);
+
+    down = false;
+    await tap(tester, 'קביעת התור');
+    expect(find.text('התור נקבע!'), findsOneWidget);
+  });
+
+  testWidgets('any refusal of the server is not shown as a booking', (
+    tester,
+  ) async {
+    await chooseTime(tester);
+    bookingStatus = 409;
+    await tap(tester, 'קביעת התור');
+    expect(find.textContaining('השרת לא הצליח'), findsOneWidget);
+
+    bookingStatus = 404;
+    await tap(tester, 'קביעת התור');
+    expect(find.textContaining('השירות הזה כבר לא קיים'), findsOneWidget);
+    expect(find.text('התור נקבע!'), findsNothing);
   });
 
   testWidgets('another day clears the time, even if it has the same one', (

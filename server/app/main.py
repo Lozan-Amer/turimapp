@@ -10,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict, StringConstraints, model_validator
 from sqlalchemy.exc import IntegrityError
 
+from app.appointments import router as appointments_router
 from app.auth import DbSession, UserId
 from app.businesses import BusinessName
 from app.businesses import router as businesses_router
@@ -38,6 +39,7 @@ app.include_router(working_hours_router)
 app.include_router(services_router)
 app.include_router(businesses_router)
 app.include_router(free_times_router)
+app.include_router(appointments_router)
 
 
 class ProfileIn(BaseModel):

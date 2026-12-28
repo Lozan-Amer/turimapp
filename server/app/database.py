@@ -2,21 +2,25 @@
 """The connection to PostgreSQL and the tables."""
 
 from collections.abc import Iterator
-from datetime import datetime, time
+from datetime import date, datetime, time
 from enum import StrEnum
 from functools import lru_cache
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
     CheckConstraint,
+    Connection,
     DateTime,
     Engine,
     Enum,
     ForeignKey,
+    Index,
     String,
-    UniqueConstraint,
     create_engine,
+    false,
     func,
+    inspect,
+    text,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship
 
@@ -93,7 +97,14 @@ class Service(Base):
 
     __tablename__ = "services"
     __table_args__ = (
-        UniqueConstraint("owner_id", "name", name="service_name_once_per_owner"),
+        # A hidden service does not count, so its name can be used again.
+        Index(
+            "service_name_once_per_owner",
+            "owner_id",
+            "name",
+            unique=True,
+            postgresql_where=text("NOT hidden"),
+        ),
         CheckConstraint("duration_minutes > 0", name="duration_is_positive"),
     )
 
@@ -102,6 +113,30 @@ class Service(Base):
     owner_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     name: Mapped[str] = mapped_column(String(80))
     duration_minutes: Mapped[int]
+    # The owner deleted it. The row stays, because appointments still point to it (TUR-17).
+    hidden: Mapped[bool] = mapped_column(default=False, server_default=false())
+
+
+class Appointment(Base):
+    """A time that a customer booked (TUR-17). It starts and ends on the same day."""
+
+    __tablename__ = "appointments"
+    __table_args__ = (
+        CheckConstraint("ends > starts", name="ends_after_it_starts"),
+        Index("appointments_of_a_business_by_day", "business_id", "day"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    business_id: Mapped[UUID] = mapped_column(ForeignKey("businesses.id", ondelete="CASCADE"))
+    # No cascade: the database refuses to delete a service that has appointments.
+    service_id: Mapped[UUID] = mapped_column(ForeignKey("services.id"))
+    customer_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    # The clock on the wall of the business, like the working hours.
+    day: Mapped[date]
+    starts: Mapped[time]
+    # Saved and not calculated, so a new duration of the service does not move old appointments.
+    ends: Mapped[time]
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 @lru_cache
@@ -110,8 +145,30 @@ def get_engine() -> Engine:
 
 
 def create_tables() -> None:
-    """Create the tables that are missing. It does not change a table that already exists."""
-    Base.metadata.create_all(get_engine())
+    """Create the tables that are missing, and update a services table from before TUR-17."""
+    with get_engine().begin() as connection:
+        # Two servers that start together wait for each other here. The number is only a name.
+        connection.execute(text("SELECT pg_advisory_xact_lock(17)"))
+        _let_services_be_hidden(connection)
+        Base.metadata.create_all(connection)
+
+
+def _let_services_be_hidden(connection: Connection) -> None:
+    """Add the hidden column. create_all only adds tables, and never changes an existing one."""
+    inspector = inspect(connection)
+    if not inspector.has_table("services") or any(
+        column["name"] == "hidden" for column in inspector.get_columns("services")
+    ):
+        return
+    connection.execute(
+        text(
+            "ALTER TABLE services"
+            " ADD COLUMN hidden BOOLEAN NOT NULL DEFAULT false,"
+            " DROP CONSTRAINT service_name_once_per_owner"
+        )
+    )
+    [name_index] = [i for i in Service.__table__.indexes if i.name == "service_name_once_per_owner"]
+    name_index.create(connection)
 
 
 def get_session() -> Iterator[Session]:

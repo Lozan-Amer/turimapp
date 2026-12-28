@@ -1,4 +1,4 @@
-// AI-assisted (Claude), TUR-34 and TUR-16. Needs human review.
+// AI-assisted (Claude), TUR-34, TUR-16 and TUR-17. Needs human review.
 import 'package:http/http.dart' as http;
 
 import '../api_client.dart';
@@ -44,6 +44,22 @@ class BusinessesApi {
           times: (day['times'] as List).cast<String>(),
         ),
     ];
+  }
+
+  /// Books [time] on [day], which has to be one of the free times.
+  Future<void> book(
+    Business business,
+    Service service,
+    DateTime day,
+    String time,
+  ) async {
+    final path =
+        '/businesses/${business.id}/services/${service.id}/appointments';
+    final body = {
+      'day': day.toIso8601String().substring(0, 10),
+      'starts': time,
+    };
+    ApiClient.read(_found(await _api.send('POST', path, body)));
   }
 
   /// The owner may delete a service while a customer looks at it.
