@@ -60,3 +60,15 @@ def client():
     with TestClient(app) as test_client:  # startup creates the tables
         yield test_client
     app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def sign_up(client, as_user):
+    """Create a profile and return the headers of its user."""
+
+    def create(user_id="dana", role="owner"):
+        headers = as_user(user_id)
+        client.post("/me", json={"name": user_id, "role": role}, headers=headers)
+        return headers
+
+    return create

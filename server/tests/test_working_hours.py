@@ -8,18 +8,6 @@ SUNDAY = {"weekday": 7, "opens": "09:00", "closes": "17:00"}
 FRIDAY = {"weekday": 5, "opens": "08:30", "closes": "13:15"}
 
 
-@pytest.fixture
-def sign_up(client, as_user):
-    """Create a profile and return the headers of its user."""
-
-    def create(user_id="dana", role="owner"):
-        headers = as_user(user_id)
-        client.post("/me", json={"name": user_id, "role": role}, headers=headers)
-        return headers
-
-    return create
-
-
 def test_new_owner_has_no_working_hours(client, sign_up):
     response = client.get(URL, headers=sign_up())
     assert (response.status_code, response.json()) == (200, [])

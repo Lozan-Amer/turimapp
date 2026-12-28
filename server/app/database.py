@@ -5,6 +5,7 @@ from collections.abc import Iterator
 from datetime import datetime, time
 from enum import StrEnum
 from functools import lru_cache
+from uuid import UUID, uuid4
 
 from sqlalchemy import (
     CheckConstraint,
@@ -13,6 +14,7 @@ from sqlalchemy import (
     Enum,
     ForeignKey,
     String,
+    UniqueConstraint,
     create_engine,
     func,
 )
@@ -66,6 +68,22 @@ class WorkingHours(Base):
     weekday: Mapped[int] = mapped_column(primary_key=True)
     opens: Mapped[time] = mapped_column(primary_key=True)
     closes: Mapped[time]
+
+
+class Service(Base):
+    """Something a customer can book, and its estimated duration (TUR-15)."""
+
+    __tablename__ = "services"
+    __table_args__ = (
+        UniqueConstraint("owner_id", "name", name="service_name_once_per_owner"),
+        CheckConstraint("duration_minutes > 0", name="duration_is_positive"),
+    )
+
+    # Its own id, so that an appointment still points to the service after a change of name.
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    owner_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    name: Mapped[str] = mapped_column(String(80))
+    duration_minutes: Mapped[int]
 
 
 @lru_cache
