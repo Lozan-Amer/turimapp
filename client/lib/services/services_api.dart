@@ -1,9 +1,20 @@
 // AI-assisted (Claude), TUR-15. Needs human review.
+import 'package:http/http.dart' as http;
+
 import '../api_client.dart';
 import '../auth/auth_service.dart';
 
 /// Something a customer can book, and about how long it takes.
 typedef Service = ({String id, String name, int minutes});
+
+List<Service> readServices(http.Response response) => [
+  for (final service in ApiClient.read(response) as List)
+    (
+      id: service['id'] as String,
+      name: service['name'] as String,
+      minutes: service['duration_minutes'] as int,
+    ),
+];
 
 /// Loads and changes the services of the signed-in owner.
 class ServicesApi {
@@ -13,17 +24,8 @@ class ServicesApi {
 
   final ApiClient _api;
 
-  Future<List<Service>> load() async {
-    final services = ApiClient.read(await _api.send('GET', _path)) as List;
-    return [
-      for (final service in services)
-        (
-          id: service['id'] as String,
-          name: service['name'] as String,
-          minutes: service['duration_minutes'] as int,
-        ),
-    ];
-  }
+  Future<List<Service>> load() async =>
+      readServices(await _api.send('GET', _path));
 
   /// Adds a service, or changes the one with this [id].
   Future<void> save({

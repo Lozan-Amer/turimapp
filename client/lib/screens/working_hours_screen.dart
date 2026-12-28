@@ -4,17 +4,6 @@ import 'package:material_ui/material_ui.dart';
 import '../auth/auth_service.dart';
 import '../working_hours/working_hours_api.dart';
 
-/// The days as an Israeli week shows them. The numbers are [DateTime.weekday].
-const _days = [
-  (DateTime.sunday, 'ראשון'),
-  (DateTime.monday, 'שני'),
-  (DateTime.tuesday, 'שלישי'),
-  (DateTime.wednesday, 'רביעי'),
-  (DateTime.thursday, 'חמישי'),
-  (DateTime.friday, 'שישי'),
-  (DateTime.saturday, 'שבת'),
-];
-
 /// Every quarter of an hour in a day: 00:00, 00:15 and so on until 23:45.
 final _times = [
   for (var minutes = 0; minutes < 24 * 60; minutes += 15) _format(minutes),
@@ -127,7 +116,7 @@ class _WorkingHoursScreenState extends State<WorkingHoursScreen> {
       children: [
         const Text('באילו ימים ושעות העסק פתוח בשבוע רגיל?'),
         const SizedBox(height: 8),
-        for (final (weekday, name) in _days)
+        for (final (weekday, name) in weekDays)
           _DayCard(
             key: ValueKey(weekday),
             name: name,
