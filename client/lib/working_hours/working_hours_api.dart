@@ -3,6 +3,17 @@ import 'package:http/http.dart' as http;
 
 import '../api_client.dart';
 
+/// The days as an Israeli week shows them. The numbers are [DateTime.weekday].
+const weekDays = [
+  (DateTime.sunday, 'ראשון'),
+  (DateTime.monday, 'שני'),
+  (DateTime.tuesday, 'שלישי'),
+  (DateTime.wednesday, 'רביעי'),
+  (DateTime.thursday, 'חמישי'),
+  (DateTime.friday, 'שישי'),
+  (DateTime.saturday, 'שבת'),
+];
+
 /// One range of open hours, such as 09:00 to 13:00.
 ///
 /// The times are text like "09:00", so comparing them as text also compares

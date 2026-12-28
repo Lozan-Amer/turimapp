@@ -32,7 +32,11 @@ void main() {
     api = ApiClient(
       MockClient((request) async {
         if (down) throw http.ClientException('no connection');
-        final answer = request.url.path == '/businesses' ? businesses : profile;
+        final answer = switch (request.url.path) {
+          '/businesses' => businesses,
+          '/me' => profile,
+          _ => <Object>[], // the services of a business
+        };
         return http.Response.bytes(utf8.encode(jsonEncode(answer)), 200);
       }),
       'http://server',
