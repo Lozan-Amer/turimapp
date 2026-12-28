@@ -53,8 +53,8 @@ service of the business, are not free. The calculation is in `app/free_times.py`
 
 To book, send one of the free times: `{"day": "2026-12-29", "starts": "09:15"}`. The answer also has
 the `id` of the appointment and when it `ends`. The end is saved with the appointment, so changing
-the duration of a service later does not move it. Two customers who book the same time at the very
-same moment can still both succeed. Preventing that is a separate story.
+the duration of a service later does not move it. When two customers book at the very same moment,
+the server handles them one after the other: the first gets the time and the second gets 409.
 
 To protect a new endpoint, take `UserId` (any signed-in user) or `require_role(Role.OWNER)` from
 `app/auth.py`. A signed-in user with the wrong role gets 403.
