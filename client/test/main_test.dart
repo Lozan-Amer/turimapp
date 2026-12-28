@@ -10,6 +10,7 @@ import 'package:turimapp/auth/auth_service.dart';
 import 'package:turimapp/auth/profile_api.dart';
 import 'package:turimapp/auth/session.dart';
 import 'package:turimapp/businesses/businesses_api.dart';
+import 'package:turimapp/diary/diary_api.dart';
 import 'package:turimapp/main.dart';
 import 'package:turimapp/screens/message_screen.dart';
 import 'package:turimapp/services/services_api.dart';
@@ -96,6 +97,7 @@ void main() {
           WorkingHoursApi(apiClient),
           ServicesApi(apiClient),
           BusinessesApi(apiClient),
+          DiaryApi(apiClient),
         ),
       ),
     );

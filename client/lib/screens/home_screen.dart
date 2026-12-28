@@ -4,9 +4,11 @@ import 'package:material_ui/material_ui.dart';
 import '../auth/profile_api.dart';
 import '../auth/session.dart';
 import '../businesses/businesses_api.dart';
+import '../diary/diary_api.dart';
 import '../services/services_api.dart';
 import '../working_hours/working_hours_api.dart';
 import 'businesses_screen.dart';
+import 'diary_screen.dart';
 import 'services_screen.dart';
 import 'working_hours_screen.dart';
 
@@ -16,7 +18,8 @@ class HomeScreen extends StatelessWidget {
     this.session,
     this.workingHours,
     this.services,
-    this.businesses, {
+    this.businesses,
+    this.diary, {
     super.key,
   });
 
@@ -24,6 +27,7 @@ class HomeScreen extends StatelessWidget {
   final WorkingHoursApi workingHours;
   final ServicesApi services;
   final BusinessesApi businesses;
+  final DiaryApi diary;
 
   @override
   Widget build(BuildContext context) {
@@ -50,7 +54,7 @@ class HomeScreen extends StatelessWidget {
                 style: Theme.of(context).textTheme.titleMedium,
               ),
             Text(switch (profile.role) {
-              Role.owner => 'חשבון של בעל/ת עסק. כאן יופיע היומן.',
+              Role.owner => 'חשבון של בעל/ת עסק.',
               Role.customer => 'חשבון של לקוח/ה. כאן יופיעו התורים שלך.',
             }),
             if (profile.role == Role.customer)
@@ -63,6 +67,12 @@ class HomeScreen extends StatelessWidget {
                 child: const Text('בחירת עסק'),
               ),
             if (profile.role == Role.owner) ...[
+              FilledButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(builder: (_) => DiaryScreen(diary)),
+                ),
+                child: const Text('התורים של היום'),
+              ),
               FilledButton.tonal(
                 onPressed: () => Navigator.of(context).push(
                   MaterialPageRoute<void>(
