@@ -4,6 +4,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 
+import 'api_client.dart';
 import 'auth/auth_service.dart';
 import 'auth/profile_api.dart';
 import 'auth/session.dart';
@@ -12,6 +13,7 @@ import 'screens/auth_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/message_screen.dart';
 import 'screens/profile_screen.dart';
+import 'working_hours/working_hours_api.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -27,8 +29,9 @@ Future<void> main() async {
   }
   await Firebase.initializeApp(options: firebaseOptions);
   final auth = FirebaseAuthService(FirebaseAuth.instance);
-  final session = Session(auth, ProfileApi(http.Client(), apiUrl, auth.token));
-  runApp(TurimApp(home: SessionGate(session)));
+  final api = ApiClient(http.Client(), apiUrl, auth.token);
+  final session = Session(auth, ProfileApi(api));
+  runApp(TurimApp(home: SessionGate(session, WorkingHoursApi(api))));
   await session.restore();
 }
 
@@ -59,9 +62,10 @@ class TurimApp extends StatelessWidget {
 ///
 /// Hiding a screen is not the protection: the server checks every request.
 class SessionGate extends StatelessWidget {
-  const SessionGate(this.session, {super.key});
+  const SessionGate(this.session, this.workingHours, {super.key});
 
   final Session session;
+  final WorkingHoursApi workingHours;
 
   @override
   Widget build(BuildContext context) {
@@ -78,7 +82,7 @@ class SessionGate extends StatelessWidget {
           onRetry: session.restore,
           onSignOut: session.signOut,
         ),
-        SessionStatus.signedIn => HomeScreen(session),
+        SessionStatus.signedIn => HomeScreen(session, workingHours),
       },
     );
   }

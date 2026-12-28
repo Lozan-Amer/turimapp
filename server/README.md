@@ -23,6 +23,12 @@ Open http://localhost:8000/docs to see and try the API. The tables are created a
 | `GET /health` | says that the server is up | 200 |
 | `GET /me` | my profile | 200, 401 not signed in, 404 no profile yet |
 | `POST /me` | creates my profile: name, and `owner` or `customer` | 201, 401, 409 already exists, 422 wrong input |
+| `GET /me/working-hours` | the weekly hours of my business | 200, 401, 403 not an owner |
+| `PUT /me/working-hours` | replaces my whole week | 200, 401, 403, 422 wrong input |
+
+Working hours are a list of ranges: `{"weekday": 7, "opens": "09:00", "closes": "13:00"}`. Day 1 is
+Monday and day 7 is Sunday. A day with a break has two ranges, and a closed day has none. Times are
+quarters of an hour, in the local time of the business, and a range ends on the day it started.
 
 To protect a new endpoint, take `UserId` (any signed-in user) or `require_role(Role.OWNER)` from
 `app/auth.py`. A signed-in user with the wrong role gets 403.
