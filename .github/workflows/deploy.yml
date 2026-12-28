@@ -1,0 +1,125 @@
+# AI-assisted (Claude), TUR-11. Needs human review.
+# Updates the test environment after every merge to main, and only if CI passed there.
+# It stays off until infra/README.md is done and the three repository variables exist.
+name: Deploy
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+  id-token: write # proves to Google that this run belongs to this repository, so there is no key to store
+
+# One deployment at a time
+concurrency:
+  group: deploy-test
+
+env:
+  REGION: europe-west1
+  PROJECT: ${{ vars.GCP_PROJECT_ID }}
+
+jobs:
+  deploy:
+    name: Test environment
+    # "push" keeps out Pull Requests, whose code nobody has approved yet
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      vars.GCP_PROJECT_ID != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: test
+      url: https://${{ vars.GCP_PROJECT_ID }}.web.app
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }} # exactly the version that CI checked
+          persist-credentials: false
+
+      - name: Sign in to Google
+        id: google
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: projects/${{ vars.GCP_PROJECT_NUMBER }}/locations/global/workloadIdentityPools/github/providers/turimapp
+          service_account: github-deploy@${{ vars.GCP_PROJECT_ID }}.iam.gserviceaccount.com
+          token_format: access_token
+
+      - name: Build and upload the server
+        id: image
+        env:
+          TOKEN: ${{ steps.google.outputs.access_token }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          image="$REGION-docker.pkg.dev/$PROJECT/turimapp/server:$SHA"
+          docker login -u oauth2accesstoken --password-stdin "https://$REGION-docker.pkg.dev" <<< "$TOKEN"
+          docker build -t "$image" server
+          docker push "$image"
+          echo "name=$image" >> "$GITHUB_OUTPUT"
+
+      # The flags keep the cost near zero: the server sleeps when nobody uses it (min),
+      # never grows (max), and is billed only while it answers requests (cpu-throttling).
+      - name: Deploy the server to Cloud Run
+        id: server
+        uses: google-github-actions/deploy-cloudrun@v3
+        with:
+          service: turimapp-server
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+          region: ${{ env.REGION }}
+          image: ${{ steps.image.outputs.name }}
+          # "\," keeps the comma inside the value. A plain comma starts a new variable, even in quotes.
+          env_vars: |-
+            FIREBASE_PROJECT_ID=${{ vars.GCP_PROJECT_ID }}
+            CORS_ORIGINS=https://${{ vars.GCP_PROJECT_ID }}.web.app\,https://${{ vars.GCP_PROJECT_ID }}.firebaseapp.com
+          env_vars_update_strategy: overwrite # the server gets exactly these, and nothing from older deployments
+          secrets: |-
+            DATABASE_URL=DATABASE_URL:latest
+          flags: >-
+            --min=0 --max=1 --cpu-throttling --cpu=1 --memory=512Mi --timeout=30
+            --service-account=turimapp-server@${{ vars.GCP_PROJECT_ID }}.iam.gserviceaccount.com
+            --allow-unauthenticated
+
+      - name: Check that the server answers
+        env:
+          URL: ${{ steps.server.outputs.url }}
+        run: curl --fail --silent --show-error --retry 5 --retry-all-errors --max-time 30 "$URL/health"
+
+      # A browser asks this before it sends a request from the site. curl alone would not notice a refusal.
+      - name: Check that the site may call the server
+        env:
+          URL: ${{ steps.server.outputs.url }}
+        run: |
+          for site in "https://$PROJECT.web.app" "https://$PROJECT.firebaseapp.com"; do
+            curl --fail --silent --show-error --max-time 30 --request OPTIONS "$URL/me" \
+              --header "Origin: $site" \
+              --header "Access-Control-Request-Method: POST" \
+              --header "Access-Control-Request-Headers: authorization,content-type" \
+              --dump-header - --output /dev/null | grep --ignore-case "^access-control-allow-origin: $site"
+          done
+
+      # Not an official GitHub action, so it is pinned to an exact commit (v2.24.0), like in ci.yml
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc
+        with:
+          channel: stable
+          flutter-version: "3.50.4"
+          cache: true
+
+      - name: Build the client
+        working-directory: client
+        env:
+          CONFIG: ${{ vars.FIREBASE_CLIENT_CONFIG }}
+          URL: ${{ steps.server.outputs.url }}
+        run: |
+          jq --exit-status --arg url "$URL" '.API_URL = $url' <<< "$CONFIG" > "$RUNNER_TEMP/client.json"
+          flutter pub get --enforce-lockfile
+          flutter build web --release --dart-define-from-file="$RUNNER_TEMP/client.json"
+
+      - name: Deploy the client to Firebase Hosting
+        working-directory: client
+        run: npx --yes firebase-tools@16.0.1 deploy --only hosting --project "$PROJECT" --non-interactive
