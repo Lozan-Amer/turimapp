@@ -1,4 +1,4 @@
-# AI-assisted (Claude), TUR-10. Needs human review.
+# AI-assisted (Claude), TUR-10 and TUR-29. Needs human review.
 # Runs on every Pull Request to main: linter, tests and coverage report.
 name: CI
 
@@ -40,8 +40,8 @@ jobs:
         run: pip install -r requirements-dev.txt
       - name: Linter
         run: |
-          ruff check .
-          ruff format --check .
+          ruff check --config pyproject.toml . ../e2e
+          ruff format --config pyproject.toml --check . ../e2e
       - name: Tests with coverage
         run: pytest --cov=app --cov-report=term --cov-report=markdown-append:$GITHUB_STEP_SUMMARY
 
@@ -74,3 +74,51 @@ jobs:
           awk -F: '/^LF:/ {total += $2} /^LH:/ {hit += $2}
             END {if (!total) exit 1; printf "Client coverage: %.0f%% (%d of %d lines)\n", 100 * hit / total, hit, total}' \
             coverage/lcov.info | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # Books an appointment in the real app, in a browser. What is real and what is not: e2e/README.md
+  system:
+    name: System test (booking)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: turimapp_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    defaults:
+      run:
+        shell: bash
+        working-directory: e2e
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc
+        with:
+          channel: stable
+          flutter-version: "3.50.4"
+          cache: true
+      - name: Install tools
+        run: pip install -r requirements.txt
+      - name: Build the app
+        working-directory: client
+        run: |
+          flutter pub get --enforce-lockfile
+          flutter build web --no-web-resources-cdn --no-wasm-dry-run --dart-define-from-file=../e2e/app-config.json
+      - name: Book an appointment
+        env:
+          CHROMIUM: /usr/bin/google-chrome # GitHub's computers already have it
+        run: pytest
+      - name: Keep pictures of the screens
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: screens
+          path: e2e/failures
+          if-no-files-found: ignore

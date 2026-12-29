@@ -224,3 +224,6 @@ __marimo__/
 
 # The Python rule 'lib/' above would also hide the Flutter source code
 !client/lib/
+
+# Pictures of the screens, saved when the test in e2e fails
+/e2e/failures/
