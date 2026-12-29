@@ -1,4 +1,4 @@
-// AI-assisted (Claude), TUR-34, TUR-16 and TUR-17. Needs human review.
+// AI-assisted (Claude), TUR-34, TUR-16, TUR-17 and TUR-18. Needs human review.
 import 'package:http/http.dart' as http;
 
 import '../api_client.dart';
@@ -10,6 +10,11 @@ typedef Business = ({String id, String name});
 
 /// The times of one day when a service can start, such as "09:15".
 typedef FreeDay = ({DateTime day, List<String> times});
+
+/// The chosen time is no longer free, usually because someone else booked it.
+class TimeTakenError extends AppError {
+  const TimeTakenError() : super('השעה הזו כבר לא פנויה.');
+}
 
 /// Loads the businesses, and what can be booked in them, for the signed-in customer.
 class BusinessesApi {
@@ -46,7 +51,7 @@ class BusinessesApi {
     ];
   }
 
-  /// Books [time] on [day], which has to be one of the free times.
+  /// Books [time] on [day]. Throws [TimeTakenError] when it is not free anymore.
   Future<void> book(
     Business business,
     Service service,
@@ -59,7 +64,9 @@ class BusinessesApi {
       'day': day.toIso8601String().substring(0, 10),
       'starts': time,
     };
-    ApiClient.read(_found(await _api.send('POST', path, body)));
+    final response = _found(await _api.send('POST', path, body));
+    if (response.statusCode == 409) throw const TimeTakenError();
+    ApiClient.read(response);
   }
 
   /// The owner may delete a service while a customer looks at it.

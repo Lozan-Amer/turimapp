@@ -1,4 +1,4 @@
-// AI-assisted (Claude), TUR-16 and TUR-17. Needs human review.
+// AI-assisted (Claude), TUR-16, TUR-17 and TUR-18. Needs human review.
 import 'dart:async';
 import 'dart:convert';
 
@@ -21,6 +21,9 @@ void main() {
 
   /// The status of the answer to a booking.
   late int bookingStatus;
+
+  /// What happens on the server when a booking arrives.
+  void Function()? onBooking;
 
   /// When it is set, the server waits for it before it answers a booking.
   Completer<void>? hold;
@@ -55,6 +58,7 @@ void main() {
     down = false;
     booked = [];
     bookingStatus = 201;
+    onBooking = null;
     hold = null;
     api = BusinessesApi(
       ApiClient(
@@ -63,6 +67,7 @@ void main() {
           if (request.method == 'POST') {
             expect(request.url.path, appointments);
             booked.add(jsonDecode(request.body));
+            onBooking?.call();
             await hold?.future;
             return http.Response('{}', bookingStatus);
           }
@@ -163,7 +168,7 @@ void main() {
     tester,
   ) async {
     await chooseTime(tester);
-    bookingStatus = 409;
+    bookingStatus = 500;
     await tap(tester, 'קביעת התור');
     expect(find.textContaining('השרת לא הצליח'), findsOneWidget);
 
@@ -171,6 +176,112 @@ void main() {
     await tap(tester, 'קביעת התור');
     expect(find.textContaining('השירות הזה כבר לא קיים'), findsOneWidget);
     expect(find.text('התור נקבע!'), findsNothing);
+  });
+
+  /// Another customer books first, and these are the free times after that.
+  void someoneElseBooks(List<Object> freeAfter) {
+    bookingStatus = 409;
+    onBooking = () => answers[freeTimes] = freeAfter;
+  }
+
+  testWidgets('a time that was just taken is explained, and the list updates', (
+    tester,
+  ) async {
+    await chooseTime(tester);
+    someoneElseBooks([
+      {
+        'day': '2026-12-30',
+        'times': ['09:00'],
+      },
+      {
+        'day': '2026-12-31',
+        'times': ['09:15', '10:00'],
+      },
+    ]);
+    await tap(tester, 'קביעת התור');
+
+    expect(
+      find.text(
+        'השעה 16:00 ביום חמישי 31.12 כבר לא פנויה, והתור לא נקבע. '
+        'הרשימה עודכנה ואפשר לבחור שעה אחרת.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('התור נקבע!'), findsNothing);
+    // Still the same day, without the taken time and without a choice.
+    expect(chip(tester, 'חמישי 31.12').selected, isTrue);
+    expect(find.text('16:00'), findsNothing);
+    expect(find.text('קביעת התור'), findsNothing);
+
+    bookingStatus = 201;
+    await tap(tester, '10:00');
+    await tap(tester, 'קביעת התור');
+    expect(booked.last, {'day': '2026-12-31', 'starts': '10:00'});
+    expect(find.text('התור נקבע!'), findsOneWidget);
+  });
+
+  testWidgets('when the day is now full, the next free day opens', (
+    tester,
+  ) async {
+    await chooseTime(tester);
+    someoneElseBooks([
+      {
+        'day': '2026-12-30',
+        'times': ['09:00'],
+      },
+      {'day': '2026-12-31', 'times': <String>[]},
+    ]);
+    await tap(tester, 'קביעת התור');
+    expect(find.textContaining('כבר לא פנויה'), findsOneWidget);
+    expect(chip(tester, 'חמישי 31.12').onSelected, isNull);
+    expect(chip(tester, 'רביעי 30.12').selected, isTrue);
+  });
+
+  testWidgets('when the last free time was taken, the screen says so', (
+    tester,
+  ) async {
+    await chooseTime(tester);
+    someoneElseBooks([
+      {'day': '2026-12-31', 'times': <String>[]},
+    ]);
+    await tap(tester, 'קביעת התור');
+    expect(find.textContaining('כבר לא פנויה'), findsOneWidget);
+    expect(find.textContaining('אפשר לבחור'), findsNothing);
+    expect(find.text('אין שעות פנויות בשבועיים הקרובים.'), findsOneWidget);
+  });
+
+  testWidgets('when the new list does not load, the customer still knows', (
+    tester,
+  ) async {
+    await chooseTime(tester);
+    bookingStatus = 409;
+    onBooking = () => down = true;
+    await tap(tester, 'קביעת התור');
+    expect(find.textContaining('כבר לא פנויה'), findsOneWidget);
+    expect(find.textContaining('אין חיבור לשרת'), findsOneWidget);
+    expect(find.text('קביעת התור'), findsOneWidget);
+  });
+
+  testWidgets('the message is visible also on a small screen', (tester) async {
+    tester.view.physicalSize = const Size(360, 480);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final many = [
+      for (var hour = 10; hour < 20; hour++)
+        for (final minutes in ['00', '15', '30', '45']) '$hour:$minutes',
+    ];
+    answers[freeTimes] = [
+      {'day': '2026-12-31', 'times': many},
+    ];
+    await openBusiness(tester);
+    await tap(tester, 'תספורת');
+    await tap(tester, '10:00');
+    await tester.scrollUntilVisible(find.text('קביעת התור'), 200);
+    someoneElseBooks([
+      {'day': '2026-12-31', 'times': many.sublist(1)},
+    ]);
+    await tap(tester, 'קביעת התור');
+    expect(find.textContaining('כבר לא פנויה').hitTestable(), findsOneWidget);
   });
 
   testWidgets('another day clears the time, even if it has the same one', (

@@ -1,10 +1,12 @@
-# AI-assisted (Claude), TUR-17. Needs human review.
+# AI-assisted (Claude), TUR-17 and TUR-18. Needs human review.
+from concurrent.futures import ThreadPoolExecutor
 from datetime import time
+from threading import Barrier, BrokenBarrierError
 from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import inspect, select, text
+from sqlalchemy import event, inspect, select, text
 
 from app.database import Appointment, Session, get_engine
 from app.main import app
@@ -130,6 +132,78 @@ def test_a_new_duration_does_not_move_an_old_appointment(client, open_business, 
     shorter = {"name": "תספורת", "duration_minutes": 15}
     client.put(f"/me/services/{haircut['id']}", json=shorter, headers=dana)
     assert [appointment.ends for appointment in saved()] == [time(9, 45)]
+
+
+# Two customers who book at the very same moment (TUR-18)
+
+
+@pytest.fixture
+def same_moment():
+    """Hold every booking that passed the check until a second one also passed it.
+
+    Without protection both always get here together, so the test does not depend on luck. With
+    protection the second one is still waiting its turn, so the first goes on after a second.
+    """
+    both_passed = Barrier(2)
+
+    def wait(*_):
+        try:
+            both_passed.wait(timeout=1)
+        except BrokenBarrierError:
+            pass
+
+    event.listen(Appointment, "before_insert", wait)
+    yield
+    event.remove(Appointment, "before_insert", wait)
+
+
+@pytest.mark.parametrize("second", ["09:00", "09:15"], ids=["same time", "overlapping time"])
+def test_only_one_of_two_customers_gets_the_time(
+    open_business, noa, sign_up, book, same_moment, second
+):
+    _, haircut = open_business()
+    omer = sign_up("omer", role="customer")
+
+    with ThreadPoolExecutor() as pool:
+        answers = [
+            pool.submit(book, noa, haircut),
+            pool.submit(book, omer, haircut, FIRST | {"starts": second}),
+        ]
+        statuses = sorted(answer.result().status_code for answer in answers)
+
+    assert statuses == [201, 409]
+    assert len(saved()) == 1
+
+
+def test_two_services_of_one_business_cannot_get_the_same_time(
+    client, open_business, noa, sign_up, book, same_moment
+):
+    dana, haircut = open_business()
+    beard = {"name": "זקן", "duration_minutes": 15}
+    beard = client.post("/me/services", json=beard, headers=dana).json()
+    omer = sign_up("omer", role="customer")
+
+    with ThreadPoolExecutor() as pool:
+        answers = [pool.submit(book, noa, haircut), pool.submit(book, omer, beard)]
+        statuses = sorted(answer.result().status_code for answer in answers)
+
+    assert statuses == [201, 409]
+    assert len(saved()) == 1
+
+
+def test_customers_of_different_businesses_do_not_wait_for_each_other(
+    open_business, noa, sign_up, book, same_moment
+):
+    _, haircut = open_business("dana")
+    _, other = open_business("saeed")
+    omer = sign_up("omer", role="customer")
+
+    with ThreadPoolExecutor() as pool:
+        answers = [
+            pool.submit(book, noa, haircut),
+            pool.submit(book, omer, other, owner_id="saeed"),
+        ]
+        assert [answer.result().status_code for answer in answers] == [201, 201]
 
 
 # Deleting a service that has appointments

@@ -1,4 +1,4 @@
-# AI-assisted (Claude), TUR-17. Needs human review.
+# AI-assisted (Claude), TUR-17 and TUR-18. Needs human review.
 """Booking an appointment."""
 
 from datetime import date, datetime, timedelta
@@ -7,9 +7,10 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, ConfigDict
+from sqlalchemy import select
 
 from app.auth import DbSession, require_role
-from app.database import Appointment, Role, User
+from app.database import Appointment, Business, Role, User
 from app.free_times import ChosenBusiness, ChosenService, Now, get_free_times
 from app.working_hours import QuarterHour
 
@@ -42,8 +43,12 @@ def book_appointment(
     now: Now,
 ) -> AppointmentOut:
     """Book one of the free times. The same rules that showed the time also accept it here."""
-    # Two customers who book at the very same moment can both pass this check. Preventing that is
-    # the next story.
+    # One booking at a time in each business. A second customer waits here until the first booking
+    # is saved, so the check below already sees it. The commit, or an error, lets the next one in.
+    # Any other code that adds or moves appointments has to take this lock too.
+    session.execute(
+        select(Business.id).where(Business.id == business.id).with_for_update(key_share=True)
+    )
     free_days = get_free_times(service, business, session, now)
     if not any(free.day == wanted.day and wanted.starts in free.times for free in free_days):
         raise HTTPException(status.HTTP_409_CONFLICT, "This time is not free")
