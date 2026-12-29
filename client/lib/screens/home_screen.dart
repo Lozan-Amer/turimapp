@@ -1,6 +1,7 @@
 // AI-assisted (Claude), TUR-13. Needs human review.
 import 'package:material_ui/material_ui.dart';
 
+import '../appointments/appointments_api.dart';
 import '../auth/profile_api.dart';
 import '../auth/session.dart';
 import '../businesses/businesses_api.dart';
@@ -9,6 +10,7 @@ import '../services/services_api.dart';
 import '../working_hours/working_hours_api.dart';
 import 'businesses_screen.dart';
 import 'diary_screen.dart';
+import 'my_appointments_screen.dart';
 import 'services_screen.dart';
 import 'working_hours_screen.dart';
 
@@ -19,7 +21,8 @@ class HomeScreen extends StatelessWidget {
     this.workingHours,
     this.services,
     this.businesses,
-    this.diary, {
+    this.diary,
+    this.appointments, {
     super.key,
   });
 
@@ -28,6 +31,7 @@ class HomeScreen extends StatelessWidget {
   final ServicesApi services;
   final BusinessesApi businesses;
   final DiaryApi diary;
+  final AppointmentsApi appointments;
 
   @override
   Widget build(BuildContext context) {
@@ -55,9 +59,17 @@ class HomeScreen extends StatelessWidget {
               ),
             Text(switch (profile.role) {
               Role.owner => 'חשבון של בעל/ת עסק.',
-              Role.customer => 'חשבון של לקוח/ה. כאן יופיעו התורים שלך.',
+              Role.customer => 'חשבון של לקוח/ה.',
             }),
-            if (profile.role == Role.customer)
+            if (profile.role == Role.customer) ...[
+              FilledButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => MyAppointmentsScreen(appointments),
+                  ),
+                ),
+                child: const Text('התורים שלי'),
+              ),
               FilledButton.tonal(
                 onPressed: () => Navigator.of(context).push(
                   MaterialPageRoute<void>(
@@ -66,6 +78,7 @@ class HomeScreen extends StatelessWidget {
                 ),
                 child: const Text('בחירת עסק'),
               ),
+            ],
             if (profile.role == Role.owner) ...[
               FilledButton(
                 onPressed: () => Navigator.of(context).push(

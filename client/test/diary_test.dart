@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:turimapp/api_client.dart';
+import 'package:turimapp/appointments/appointments_api.dart';
 import 'package:turimapp/auth/profile_api.dart';
 import 'package:turimapp/auth/session.dart';
 import 'package:turimapp/businesses/businesses_api.dart';
@@ -71,6 +72,7 @@ void main() {
           ServicesApi(api),
           BusinessesApi(api),
           DiaryApi(api),
+          AppointmentsApi(api),
         ),
       ),
     );
