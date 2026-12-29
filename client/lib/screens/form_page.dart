@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../auth/auth_service.dart';
 import '../auth/profile_api.dart';
+import 'page_parts.dart';
 
 /// The shared frame of the forms: a title, fields, a message and one button.
 class FormPage extends StatefulWidget {
@@ -53,6 +54,7 @@ class _FormPageState extends State<FormPage> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Scaffold(
+      appBar: const PageBar(title: 'TurimApp'),
       body: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
@@ -147,6 +149,7 @@ class RoleField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SegmentedButton<Role>(
+      showSelectedIcon: false,
       segments: const [
         ButtonSegment(value: Role.customer, label: Text('לקוח/ה')),
         ButtonSegment(value: Role.owner, label: Text('בעל/ת עסק')),

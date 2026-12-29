@@ -142,8 +142,8 @@ void main() {
     await openHome(tester);
     await tap(tester, 'התורים שלי');
 
-    final first = find.text('יום שלישי 29.12 בשעה 09:00');
-    final second = find.text('יום ראשון 3.1 בשעה 16:00');
+    final first = find.bySemanticsLabel('יום שלישי 29.12 בשעה 09:00');
+    final second = find.bySemanticsLabel('יום ראשון 3.1 בשעה 16:00');
     expect(find.text('המספרה של דנה\nתספורת, עד 09:45'), findsOneWidget);
     expect(find.text('המוסך של סעיד\nהחלפת שמן, עד 17:00'), findsOneWidget);
     expect(tester.getTopLeft(first).dy, lessThan(tester.getTopLeft(second).dy));
@@ -294,7 +294,7 @@ void main() {
 
   Future<void> chooseTime(WidgetTester tester) async {
     await openMove(tester);
-    await tap(tester, 'חמישי 31.12');
+    await tap(tester, 'חמישי\n31.12');
     await tap(tester, '16:00');
   }
 
@@ -304,7 +304,7 @@ void main() {
     expect(find.textContaining('יום שלישי 29.12 בשעה 09:00'), findsOneWidget);
     expect(find.text('שינוי המועד'), findsNothing);
 
-    await tap(tester, 'חמישי 31.12');
+    await tap(tester, 'חמישי\n31.12');
     await tap(tester, '16:00');
     await tap(tester, 'שינוי המועד');
 
@@ -312,8 +312,8 @@ void main() {
       {'day': '2026-12-31', 'starts': '16:00'},
     ]);
     expect(find.text('התור עבר ליום חמישי 31.12 בשעה 16:00.'), findsOneWidget);
-    expect(find.text('יום חמישי 31.12 בשעה 16:00'), findsOneWidget);
-    expect(find.text('יום שלישי 29.12 בשעה 09:00'), findsNothing);
+    expect(find.bySemanticsLabel('יום חמישי 31.12 בשעה 16:00'), findsOneWidget);
+    expect(find.bySemanticsLabel('יום שלישי 29.12 בשעה 09:00'), findsNothing);
   });
 
   testWidgets('going back moves nothing', (tester) async {
@@ -322,7 +322,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(moves, isEmpty);
     expect(find.textContaining('התור עבר'), findsNothing);
-    expect(find.text('יום שלישי 29.12 בשעה 09:00'), findsOneWidget);
+    expect(find.bySemanticsLabel('יום שלישי 29.12 בשעה 09:00'), findsOneWidget);
   });
 
   testWidgets('a new time that was just taken leaves the old one', (
@@ -349,7 +349,7 @@ void main() {
     moveStatus = 200;
     await tap(tester, '10:00');
     await tap(tester, 'שינוי המועד');
-    expect(find.text('יום חמישי 31.12 בשעה 10:00'), findsOneWidget);
+    expect(find.bySemanticsLabel('יום חמישי 31.12 בשעה 10:00'), findsOneWidget);
   });
 
   testWidgets('the deadline passes while the customer chooses', (tester) async {
@@ -364,7 +364,7 @@ void main() {
 
     await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(find.text('יום שלישי 29.12 בשעה 09:00'), findsOneWidget);
+    expect(find.bySemanticsLabel('יום שלישי 29.12 בשעה 09:00'), findsOneWidget);
     expect(moveButton, findsOneWidget);
   });
 

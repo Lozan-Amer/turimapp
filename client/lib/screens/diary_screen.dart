@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../diary/diary_api.dart';
 import '../working_hours/working_hours_api.dart';
 import 'load_page.dart';
+import 'page_parts.dart';
 
 /// An owner sees here all the appointments of today.
 class DiaryScreen extends StatelessWidget {
@@ -24,14 +25,16 @@ class DiaryScreen extends StatelessWidget {
           const SizedBox(height: 4),
           Text(_countText(diary.appointments.length)),
           const SizedBox(height: 16),
-          for (final appointment in diary.appointments)
-            Card(
-              child: ListTile(
-                leading: Text(appointment.starts, style: texts.titleLarge),
-                title: Text(appointment.customer),
-                subtitle: Text(
-                  '${appointment.service}, עד ${appointment.ends}',
-                ),
+          for (final (index, appointment) in diary.appointments.indexed)
+            TimeCard(
+              highlighted: index.isOdd,
+              time: BigTime(appointment.starts),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(appointment.customer, style: cardTitle),
+                  Text('${appointment.service}, עד ${appointment.ends}'),
+                ],
               ),
             ),
         ],

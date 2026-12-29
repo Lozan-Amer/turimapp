@@ -147,7 +147,7 @@ void main() {
   testWidgets('a customer has no diary', (tester) async {
     profile = {'name': 'נועה', 'role': 'customer', 'business_name': null};
     await openHome(tester);
-    expect(find.text('בחירת עסק'), findsOneWidget);
+    expect(find.text('קביעת תור'), findsOneWidget);
     expect(find.text('התורים של היום'), findsNothing);
   });
 }

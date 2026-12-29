@@ -5,6 +5,7 @@ import '../businesses/businesses_api.dart';
 import '../services/services_api.dart';
 import 'free_times_screen.dart';
 import 'load_page.dart';
+import 'page_parts.dart';
 
 /// A customer chooses here the business to book an appointment in.
 class BusinessesScreen extends StatelessWidget {
@@ -17,7 +18,7 @@ class BusinessesScreen extends StatelessWidget {
     title: 'בחירת עסק',
     load: api.load,
     builder: (context, businesses) => businesses.isEmpty
-        ? const Center(child: Text('עוד אין עסקים באפליקציה.'))
+        ? const EmptyList(Icons.storefront_outlined, 'עוד אין עסקים באפליקציה.')
         : ListView(
             padding: const EdgeInsets.all(16),
             children: [
@@ -44,12 +45,18 @@ class BusinessScreen extends StatelessWidget {
     title: business.name,
     load: () => api.loadServices(business),
     builder: (context, services) => services.isEmpty
-        ? const Center(child: Text('העסק עוד לא הוסיף שירותים.'))
+        ? const EmptyList(
+            Icons.storefront_outlined,
+            'העסק עוד לא הוסיף שירותים.',
+          )
         : ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              const Text('לאיזה שירות לקבוע תור?'),
-              const SizedBox(height: 8),
+              Text(
+                'לאיזה שירות לקבוע תור?',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 12),
               for (final service in services)
                 _ChoiceCard(
                   title: service.name,
@@ -77,9 +84,10 @@ class _ChoiceCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Card(
-    clipBehavior: Clip.antiAlias,
     child: ListTile(
-      leading: icon == null ? null : Icon(icon),
+      leading: icon == null
+          ? null
+          : Icon(icon, size: 28, color: Theme.of(context).colorScheme.primary),
       title: Text(title),
       subtitle: subtitle == null ? null : Text(subtitle!),
       trailing: const Icon(Icons.chevron_right),

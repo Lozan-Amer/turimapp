@@ -2,6 +2,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -103,11 +104,11 @@ void main() {
     await tap(tester, 'תספורת');
 
     // The first day with free times is already open.
-    expect(chip(tester, 'רביעי 30.12').selected, isTrue);
+    expect(chip(tester, 'רביעי\n30.12').selected, isTrue);
     expect(find.text('09:00'), findsOneWidget);
     expect(find.text('16:00'), findsNothing);
 
-    await tap(tester, 'חמישי 31.12');
+    await tap(tester, 'חמישי\n31.12');
     expect(find.text('09:00'), findsNothing);
     await tap(tester, '16:00');
     expect(find.text('בחרת: יום חמישי 31.12 בשעה 16:00.'), findsOneWidget);
@@ -118,9 +119,18 @@ void main() {
     await openBusiness(tester);
     await tap(tester, 'תספורת');
     expect(find.text('קביעת התור'), findsNothing);
-    await tap(tester, 'חמישי 31.12');
+    await tap(tester, 'חמישי\n31.12');
     await tap(tester, '16:00');
   }
+
+  testWidgets('a day shows its date below its name', (tester) async {
+    await openBusiness(tester);
+    await tap(tester, 'תספורת');
+    final day = tester.allRenderObjects
+        .whereType<RenderParagraph>()
+        .singleWhere((text) => text.text.toPlainText() == 'חמישי\n31.12');
+    expect(day.didExceedMaxLines, isFalse);
+  });
 
   testWidgets('a customer books the chosen time', (tester) async {
     await chooseTime(tester);
@@ -209,7 +219,7 @@ void main() {
     );
     expect(find.text('התור נקבע!'), findsNothing);
     // Still the same day, without the taken time and without a choice.
-    expect(chip(tester, 'חמישי 31.12').selected, isTrue);
+    expect(chip(tester, 'חמישי\n31.12').selected, isTrue);
     expect(find.text('16:00'), findsNothing);
     expect(find.text('קביעת התור'), findsNothing);
 
@@ -233,8 +243,8 @@ void main() {
     ]);
     await tap(tester, 'קביעת התור');
     expect(find.textContaining('כבר לא פנויה'), findsOneWidget);
-    expect(chip(tester, 'חמישי 31.12').onSelected, isNull);
-    expect(chip(tester, 'רביעי 30.12').selected, isTrue);
+    expect(chip(tester, 'חמישי\n31.12').onSelected, isNull);
+    expect(chip(tester, 'רביעי\n30.12').selected, isTrue);
   });
 
   testWidgets('when the last free time was taken, the screen says so', (
@@ -276,7 +286,8 @@ void main() {
     await openBusiness(tester);
     await tap(tester, 'תספורת');
     await tap(tester, '10:00');
-    await tester.scrollUntilVisible(find.text('קביעת התור'), 200);
+    // The button stays in sight, also when the times do not fit.
+    expect(find.text('קביעת התור').hitTestable(), findsOneWidget);
     someoneElseBooks([
       {'day': '2026-12-31', 'times': many.sublist(1)},
     ]);
@@ -290,7 +301,7 @@ void main() {
     await openBusiness(tester);
     await tap(tester, 'תספורת');
     await tap(tester, '09:15');
-    await tap(tester, 'חמישי 31.12');
+    await tap(tester, 'חמישי\n31.12');
     expect(chip(tester, '09:15').selected, isFalse);
     expect(find.textContaining('בחרת'), findsNothing);
   });
@@ -298,7 +309,7 @@ void main() {
   testWidgets('a day without free times cannot be chosen', (tester) async {
     await openBusiness(tester);
     await tap(tester, 'תספורת');
-    expect(chip(tester, 'שלישי 29.12').onSelected, isNull);
+    expect(chip(tester, 'שלישי\n29.12').onSelected, isNull);
   });
 
   testWidgets('without any free time, the screen says so', (tester) async {

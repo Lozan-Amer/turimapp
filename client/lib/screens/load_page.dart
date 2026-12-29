@@ -2,6 +2,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../auth/auth_service.dart';
+import '../theme.dart';
+import 'page_parts.dart';
 
 /// A page that first loads something from the server, and lets the user retry
 /// when that fails.
@@ -46,14 +48,14 @@ class _LoadPageState<T extends Object> extends State<LoadPage<T>> {
   Widget build(BuildContext context) {
     final loaded = _loaded;
     return Scaffold(
-      appBar: AppBar(title: Text(widget.title)),
+      appBar: PageBar(title: widget.title),
       body: Center(
         child: _error != null
             ? Column(
                 mainAxisSize: MainAxisSize.min,
                 spacing: 16,
                 children: [
-                  Text(_error!),
+                  Text(_error!, textAlign: TextAlign.center),
                   FilledButton(
                     onPressed: _load,
                     child: const Text('לנסות שוב'),
@@ -63,7 +65,7 @@ class _LoadPageState<T extends Object> extends State<LoadPage<T>> {
             : loaded == null
             ? const CircularProgressIndicator()
             : ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 560),
+                constraints: const BoxConstraints(maxWidth: contentWidth),
                 child: widget.builder(context, loaded),
               ),
       ),

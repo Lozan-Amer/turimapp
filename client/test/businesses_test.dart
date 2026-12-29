@@ -80,7 +80,7 @@ void main() {
     tester,
   ) async {
     await openHome(tester);
-    await tap(tester, find.text('בחירת עסק'));
+    await tap(tester, find.text('קביעת תור'));
     expect(find.text('המוסך של סעיד'), findsOneWidget);
 
     await tap(tester, find.text('המספרה של דנה'));
@@ -91,7 +91,7 @@ void main() {
   testWidgets('an owner has no list of businesses', (tester) async {
     profile = {'name': 'דנה', 'role': 'owner', 'business_name': 'המספרה'};
     await openHome(tester);
-    expect(find.text('בחירת עסק'), findsNothing);
+    expect(find.text('קביעת תור'), findsNothing);
   });
 
   testWidgets('without businesses, the screen says so', (tester) async {

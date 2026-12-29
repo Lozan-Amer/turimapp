@@ -1,4 +1,6 @@
 // AI-assisted (Claude), TUR-16, TUR-17, TUR-18 and TUR-20. Needs human review.
+import 'dart:ui' show PointerDeviceKind;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../auth/auth_service.dart';
@@ -89,6 +91,23 @@ class _ChooseTimeState extends State<ChooseTime> {
   String? _notice;
   final _scroll = ScrollController();
 
+  /// The day that is chosen now, so that the row of days can move to it.
+  final _chosenDay = GlobalKey();
+
+  @override
+  void initState() {
+    super.initState();
+    _showChosenDay();
+  }
+
+  /// The first free day may be far in the row, outside the screen.
+  void _showChosenDay() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    final day = _chosenDay.currentContext;
+    if (day == null) return;
+    Scrollable.of(day).position
+        .ensureVisible(day.findRenderObject()!, alignment: 0.5);
+  });
+
   FreeDay? _firstFreeDay() =>
       _days.where((day) => day.times.isNotEmpty).firstOrNull;
 
@@ -138,6 +157,7 @@ class _ChooseTimeState extends State<ChooseTime> {
       });
       // The message is at the top, and the button was at the bottom.
       _scroll.jumpTo(0);
+      _showChosenDay();
     } on AppError catch (error) {
       if (mounted) setState(() => _error = '$taken ${error.message}');
     }
@@ -147,7 +167,8 @@ class _ChooseTimeState extends State<ChooseTime> {
   Widget build(BuildContext context) {
     final titles = Theme.of(context).textTheme.titleMedium;
     final chosen = _day;
-    return ListView(
+    final colors = Theme.of(context).colorScheme;
+    final list = ListView(
       controller: _scroll,
       padding: const EdgeInsets.all(16),
       children: [
@@ -162,24 +183,34 @@ class _ChooseTimeState extends State<ChooseTime> {
         else ...[
           Text('באיזה יום?', style: titles),
           const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final day in _days)
-                ChoiceChip(
-                  label: Text(dayText(day.day)),
-                  selected: day == chosen,
-                  // A day without free times is shown, but cannot be chosen.
-                  onSelected: day.times.isEmpty
-                      ? null
-                      : (_) => setState(() {
-                          _day = day;
-                          _time = null;
-                          _error = null;
-                        }),
-                ),
-            ],
+          ScrollConfiguration(
+            // On a computer too, the row moves when it is dragged.
+            behavior: ScrollConfiguration.of(context)
+                .copyWith(dragDevices: PointerDeviceKind.values.toSet()),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              clipBehavior: Clip.none,
+              child: Row(
+                spacing: 8,
+                children: [
+                  for (final day in _days)
+                    ChoiceChip(
+                      key: day == chosen ? _chosenDay : null,
+                      label: _DayLabel(day.day),
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      selected: day == chosen,
+                      // A day without free times is shown, but cannot be chosen.
+                      onSelected: day.times.isEmpty
+                          ? null
+                          : (_) => setState(() {
+                              _day = day;
+                              _time = null;
+                              _error = null;
+                            }),
+                    ),
+                ],
+              ),
+            ),
           ),
           const SizedBox(height: 24),
           Text('באיזו שעה?', style: titles),
@@ -190,7 +221,15 @@ class _ChooseTimeState extends State<ChooseTime> {
             children: [
               for (final time in chosen.times)
                 ChoiceChip(
-                  label: Text(time),
+                  label: ConstrainedBox(
+                    // The same width for every time, so they stand in columns.
+                    constraints: const BoxConstraints(minWidth: 46),
+                    child: Text(time, textAlign: TextAlign.center),
+                  ),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 10,
+                  ),
                   selected: time == _time,
                   onSelected: (_) => setState(() {
                     _time = time;
@@ -199,33 +238,74 @@ class _ChooseTimeState extends State<ChooseTime> {
                 ),
             ],
           ),
-          if (_time case final time?) ...[
-            const SizedBox(height: 24),
-            Semantics(
-              liveRegion: true,
-              child: Text(
-                'בחרת: ${whenText(chosen.day, time)}.',
-                style: titles,
-              ),
-            ),
-            const SizedBox(height: 16),
-            if (_error != null) ...[
-              Semantics(
-                liveRegion: true,
-                child: Text(
-                  _error!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
-              ),
-              const SizedBox(height: 16),
-            ],
-            FilledButton(
-              onPressed: _busy ? null : () => _send(chosen.day, time),
-              child: Text(_busy ? 'רק רגע…' : widget.actionLabel),
-            ),
-          ],
         ],
       ],
+    );
+    return Column(
+      children: [
+        Expanded(child: list),
+        // Always in sight, so nobody has to look for the button below the times.
+        if ((chosen, _time) case (final day?, final time?))
+          Material(
+            color: colors.surface,
+            shape: Border(top: BorderSide(color: colors.outlineVariant)),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 12,
+                children: [
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      'בחרת: ${whenText(day.day, time)}.',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                  if (_error != null)
+                    Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        _error!,
+                        style: TextStyle(color: colors.error),
+                      ),
+                    ),
+                  FilledButton(
+                    onPressed: _busy ? null : () => _send(day.day, time),
+                    child: Text(_busy ? 'רק רגע…' : widget.actionLabel),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// The name of the day, and its date below.
+class _DayLabel extends StatelessWidget {
+  const _DayLabel(this.day);
+
+  final DateTime day;
+
+  @override
+  Widget build(BuildContext context) {
+    final [weekday, date] = dayText(day).split(' ');
+    return Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(text: '$weekday\n', style: const TextStyle(fontSize: 14)),
+          TextSpan(
+            text: date,
+            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+          ),
+        ],
+      ),
+      semanticsLabel: dayText(day),
+      // A chip shows only one line, unless it is told otherwise.
+      maxLines: 2,
+      textAlign: TextAlign.center,
     );
   }
 }
