@@ -140,6 +140,8 @@ class Appointment(Base):
     starts: Mapped[time]
     # Saved and not calculated, so a new duration of the service does not move old appointments.
     ends: Mapped[time]
+    # The day that the customer got a reminder of (TUR-26). Missing until the first reminder.
+    reminded_for: Mapped[date | None]
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
@@ -155,6 +157,7 @@ def create_tables() -> None:
         connection.execute(text("SELECT pg_advisory_xact_lock(17)"))
         _let_services_be_hidden(connection)
         _let_users_have_an_email(connection)
+        _let_appointments_have_a_reminder(connection)
         Base.metadata.create_all(connection)
 
 
@@ -179,6 +182,13 @@ def _let_services_be_hidden(connection: Connection) -> None:
 def _let_users_have_an_email(connection: Connection) -> None:
     if inspect(connection).has_table("users"):
         connection.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS email VARCHAR(320)"))
+
+
+def _let_appointments_have_a_reminder(connection: Connection) -> None:
+    if inspect(connection).has_table("appointments"):
+        connection.execute(
+            text("ALTER TABLE appointments ADD COLUMN IF NOT EXISTS reminded_for DATE")
+        )
 
 
 def get_session() -> Iterator[Session]:

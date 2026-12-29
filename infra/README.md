@@ -38,6 +38,17 @@ When an email is not sent, the reason is in the logs of `turimapp-server` in Clo
 sends 300 emails a day. Without a domain of our own, Brevo replaces the sender address with one of
 its own, so a first email may land in spam. Brevo turns off a key that was not used for 90 days.
 
+## Reminders (TUR-26)
+
+Needs the email above, and a server that was deployed with `POST /reminders`.
+
+In Cloud Shell, upload `setup-reminders.sh` and run `bash setup-reminders.sh PROJECT_ID`. It creates one
+job in Google Cloud Scheduler, which calls the server every evening at 20:00 in Israel, in summer and
+in winter. The script prints a command that sends the reminders right away, for a test or a demo.
+
+If reminders do not arrive, look at the job `turimapp-reminders` under Cloud Scheduler, and then at the
+logs of `turimapp-server`.
+
 ## Secrets
 
 This repository is public. The secrets are the database address and the Brevo key. They stay in Google
@@ -53,5 +64,7 @@ To replace the database address, add a version and then re-run the deployment:
 
 The server sleeps when nobody uses it, never runs more than one copy, and only the last two versions
 are kept. The first visit after a break takes longer, so open the site a minute before a demo.
+
+Google gives each billing account three scheduler jobs for free, and we use one.
 
 Without an upgrade, the server stops when the free trial ends.

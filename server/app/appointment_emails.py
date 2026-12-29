@@ -1,5 +1,6 @@
-# AI-assisted (Claude), TUR-25. Needs human review.
-"""What the customer and the owner read when an appointment is booked, moved or cancelled.
+# AI-assisted (Claude), TUR-25 and TUR-26. Needs human review.
+"""What the customer and the owner read when an appointment is booked, moved or cancelled,
+and the reminder that the customer gets the evening before.
 
 Code that changes an appointment calls write_emails before its commit, while everything about the
 appointment is still there, and sends the result after the commit, when the change is certain.
@@ -77,3 +78,16 @@ def write_emails(
         (owner, owner_title, {"לקוח": customer.name} | about),
     ]
     return [_write(to, title, details) for to, title, details in letters if to.email]
+
+
+def write_reminder(appointment: Appointment, session: Session) -> Email:
+    """The email for the customer on the evening before. The customer has to have an email."""
+    business = session.get_one(Business, appointment.business_id)
+    service = session.get_one(Service, appointment.service_id)
+    customer = session.get_one(User, appointment.customer_id)
+    details = {
+        "עסק": business.name,
+        "שירות": service.name,
+        "מועד": _in_words(appointment.day, appointment.starts),
+    }
+    return _write(customer, "תזכורת: יש לך תור מחר", details)
