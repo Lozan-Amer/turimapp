@@ -33,6 +33,8 @@ columns that are missing in older `services`, `users` and `appointments` tables 
 | `PUT /me/business` | sets the name of my business | 200, 401, 403 not an owner, 422 wrong input |
 | `GET /me/appointments/today` | today's appointments in my business, by time | 200, 401, 403 not an owner |
 | `GET /me/appointments` | the appointments I booked and that did not end yet, the nearest first | 200, 401, 403 not a customer |
+| `GET /me/appointments/{id}/free-times` | where my appointment can move, for today and the next 13 days | 200, 401, 403 not a customer, too late or a deleted service, 404 not mine or missing |
+| `PUT /me/appointments/{id}` | moves my appointment to one of these times | 200, 401, 403 like above, 404, 409 this time is not free, 422 wrong input |
 | `DELETE /me/appointments/{id}` | cancels an appointment that I booked | 204, 401, 403 not a customer, 404 not mine or missing, 409 too late |
 | `GET /businesses` | all the businesses, by name | 200, 401, 403 not a customer |
 | `GET /businesses/{id}/services` | the services of a business, by name | 200, 401, 403 not a customer, 404 no such business |
@@ -62,22 +64,28 @@ the server handles them one after the other: the first gets the time and the sec
 
 The list of a customer has one item for each appointment, in any business:
 `{"id": ..., "day": "2026-12-29", "starts": "09:15", "ends": "10:00", "business": {"id": ..., "name":
-...}, "service": {"id": ..., "name": ...}, "can_change": true}`. An appointment leaves the list when it ends. The ones of
-a deleted service stay, but that service has no free times anymore.
+...}, "service": {"id": ..., "name": ...}, "can_change": true,
+"can_move": true}`. An appointment leaves the list when it ends. The ones of a deleted service stay,
+but that service has no free times anymore.
 
-A customer can cancel until 10:00 on the day of the appointment, or until it starts if that is
-earlier. `can_change` says if that is still possible, by the clock in Israel. The rule is in
+A customer can cancel or move until 10:00 on the day of the appointment, or until it starts if that
+is earlier. `can_change` says if that is still possible, by the clock in Israel. The rule is in
 `app/my_appointments.py`. Cancelling deletes the appointment, so its time is free again.
+
+To move an appointment, send one of its free times, like in a booking (TUR-20). The appointment
+itself does not block these times, so it can also move by a quarter of an hour. It changes in one
+step, together with the check that the new time is free, so after any refusal it stays where it was.
+The new end follows the present duration of the service. `can_move` is false when `can_change` is,
+and also when the owner deleted the service. Then the customer can only cancel or keep it.
 
 The diary is `{"day": "2026-12-29", "appointments": [...]}`. Each appointment has `starts`, `ends`,
 `service_name` and `customer_name`. Today is the present day in Israel. Appointments that already
 ended stay in it, and so do the ones of a deleted service.
 
-After a booking or a cancellation, the customer and the owner get an email (TUR-25). The texts are in
-`app/appointment_emails.py`, and `app/emails.py` sends them through Brevo. The change is saved first,
-so it stays valid if an email fails, and the reason goes to the log. To connect another change, call
-`write_emails` with `Change.MOVED` before the commit, and send after it, like in
-`app/appointments.py`. The email address is copied from the Firebase token on `POST /me` and `GET /me`.
+After a booking, a move or a cancellation, the customer and the owner get an email (TUR-25). The texts
+are in `app/appointment_emails.py`, and `app/emails.py` sends them through Brevo. The change is saved first,
+so it stays valid if an email fails, and the reason goes to the log. The email address is copied from
+the Firebase token on `POST /me` and `GET /me`.
 Without `BREVO_API_KEY` and `MAIL_FROM` nothing is sent.
 
 Every evening at 20:00 in Israel, Google Cloud Scheduler calls `POST /reminders`, and each customer who

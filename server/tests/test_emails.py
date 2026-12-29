@@ -1,7 +1,6 @@
-# AI-assisted (Claude), TUR-25 and TUR-21. Needs human review.
+# AI-assisted (Claude), TUR-25, TUR-21 and TUR-20. Needs human review.
 import json
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date, time
 
 import httpx2
 import pytest
@@ -9,7 +8,6 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi.testclient import TestClient
 from sqlalchemy import select, text
 
-from app.appointment_emails import Change, write_emails
 from app.auth import get_google_keys
 from app.database import Appointment, Session, User, get_engine
 from app.emails import get_http
@@ -179,19 +177,34 @@ def test_the_cancellation_stays_when_the_email_fails(brevo, book, client, noa):
     assert client.get("/me/appointments", headers=noa).json() == []
 
 
-# Moving does not exist in the app yet (TUR-20), so its emails are tested directly.
+def test_moving_sends_the_new_time_and_the_old_one(brevo, book, client, noa):
+    url = f"/me/appointments/{book().json()['id']}"
+    brevo.requests.clear()
+    moved = {"day": "2027-01-03", "starts": "16:15"}
 
+    assert client.put(url, json=moved | {"starts": "16:45"}, headers=noa).status_code == 409
+    assert brevo.requests == []
 
-def test_a_moved_appointment_shows_the_new_time_and_the_old_one(brevo, book):
-    book()
-    with Session(get_engine()) as session:
-        appointment = session.scalars(select(Appointment)).one()
-        old = (date(2027, 1, 3), time(16, 15))
-        to_noa, to_dana = write_emails(Change.MOVED, appointment, session, moved_from=old)
-    assert to_noa.subject == "מועד התור שלך השתנה: יום שלישי, 29.12.2026, בשעה 09:00"
-    assert to_dana.subject.startswith("מועד של תור השתנה: ")
+    assert client.put(url, json=moved, headers=noa).status_code == 200
+    assert len(brevo.requests) == 2
+    to_noa, to_dana = brevo.sent["noa@example.com"], brevo.sent["dana@example.com"]
+    when = "יום ראשון, 03.01.2027, בשעה 16:15"
+    assert to_noa["subject"] == f"מועד התור שלך השתנה: {when}"
+    assert to_dana["subject"] == f"מועד של תור השתנה: {when}"
     for email in (to_noa, to_dana):
-        assert "המועד הקודם: יום ראשון, 03.01.2027, בשעה 16:15" in email.text
+        assert "המועד הקודם: יום שלישי, 29.12.2026, בשעה 09:00" in email["textContent"]
+
+    # The app asks again when the first answer got lost.
+    assert client.put(url, json=moved, headers=noa).status_code == 200
+    assert len(brevo.requests) == 2
+
+
+def test_the_move_stays_when_the_email_fails(brevo, book, client, noa):
+    url = f"/me/appointments/{book().json()['id']}"
+    brevo.answer = httpx2.ConnectTimeout("too slow")
+    moved = {"day": "2027-01-03", "starts": "16:15"}
+    assert client.put(url, json=moved, headers=noa).status_code == 200
+    assert client.get("/me/appointments", headers=noa).json()[0]["day"] == "2027-01-03"
 
 
 # Where the email address comes from
@@ -300,10 +313,13 @@ def test_a_cancelled_appointment_is_not_reminded(brevo, booked, run):
     assert brevo.requests == []
 
 
-def test_a_moved_appointment_is_reminded_of_its_new_time(brevo, booked, run, set_now):
+def test_a_moved_appointment_is_reminded_of_its_new_time(brevo, booked, run, set_now, client, noa):
     run()
+    [appointment] = client.get("/me/appointments", headers=noa).json()
+    moved = {"day": "2027-01-03", "starts": "16:15"}
+    url = f"/me/appointments/{appointment['id']}"
+    assert client.put(url, json=moved, headers=noa).status_code == 200
     brevo.requests.clear()
-    change("UPDATE appointments SET day = '2027-01-03', starts = '16:15', ends = '17:00'")
     assert run().json() == {"sent": 0}
 
     set_now("2027-01-02T20:00")

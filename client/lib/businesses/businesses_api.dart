@@ -1,4 +1,4 @@
-// AI-assisted (Claude), TUR-34, TUR-16, TUR-17 and TUR-18. Needs human review.
+// AI-assisted (Claude), TUR-34, TUR-16, TUR-17, TUR-18 and TUR-20. Needs human review.
 import 'package:http/http.dart' as http;
 
 import '../api_client.dart';
@@ -10,6 +10,21 @@ typedef Business = ({String id, String name});
 
 /// The times of one day when a service can start, such as "09:15".
 typedef FreeDay = ({DateTime day, List<String> times});
+
+/// The coming days in order, also the ones without free times.
+List<FreeDay> readFreeDays(http.Response response) => [
+  for (final day in ApiClient.read(response) as List)
+    (
+      day: DateTime.parse(day['day'] as String),
+      times: (day['times'] as List).cast<String>(),
+    ),
+];
+
+/// What the server needs to know about a chosen time.
+Map<String, String> chosenTime(DateTime day, String time) => {
+  'day': day.toIso8601String().substring(0, 10),
+  'starts': time,
+};
 
 /// The chosen time is no longer free, usually because someone else booked it.
 class TimeTakenError extends AppError {
@@ -35,20 +50,12 @@ class BusinessesApi {
     _found(await _api.send('GET', '/businesses/${business.id}/services')),
   );
 
-  /// The coming days in order, also the ones without free times.
   Future<List<FreeDay>> loadFreeTimes(
     Business business,
     Service service,
   ) async {
     final path = '/businesses/${business.id}/services/${service.id}/free-times';
-    final days = ApiClient.read(_found(await _api.send('GET', path))) as List;
-    return [
-      for (final day in days)
-        (
-          day: DateTime.parse(day['day'] as String),
-          times: (day['times'] as List).cast<String>(),
-        ),
-    ];
+    return readFreeDays(_found(await _api.send('GET', path)));
   }
 
   /// Books [time] on [day]. Throws [TimeTakenError] when it is not free anymore.
@@ -60,11 +67,9 @@ class BusinessesApi {
   ) async {
     final path =
         '/businesses/${business.id}/services/${service.id}/appointments';
-    final body = {
-      'day': day.toIso8601String().substring(0, 10),
-      'starts': time,
-    };
-    final response = _found(await _api.send('POST', path, body));
+    final response = _found(
+      await _api.send('POST', path, chosenTime(day, time)),
+    );
     if (response.statusCode == 409) throw const TimeTakenError();
     ApiClient.read(response);
   }
