@@ -19,6 +19,7 @@ from app.database import Business, Role, User, create_tables
 from app.diary import router as diary_router
 from app.free_times import router as free_times_router
 from app.my_appointments import router as my_appointments_router
+from app.reminders import router as reminders_router
 from app.services import router as services_router
 from app.working_hours import router as working_hours_router
 
@@ -44,6 +45,7 @@ app.include_router(free_times_router)
 app.include_router(appointments_router)
 app.include_router(diary_router)
 app.include_router(my_appointments_router)
+app.include_router(reminders_router)
 
 
 class ProfileIn(BaseModel):

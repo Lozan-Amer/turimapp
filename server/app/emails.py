@@ -32,17 +32,17 @@ def get_http() -> httpx2.Client:
     return httpx2.Client(timeout=3)
 
 
-def get_send_email(http: Annotated[httpx2.Client, Depends(get_http)]) -> Callable[[Email], None]:
-    """The function that sends one email. It never fails: a problem only goes to the log.
+def get_send_email(http: Annotated[httpx2.Client, Depends(get_http)]) -> Callable[[Email], bool]:
+    """The function that sends one email. It never fails: a problem goes to the log, and the answer is False.
 
-    The appointment is already saved by then, and it stays valid also without the email.
+    A change of an appointment is already saved by then, and it stays valid also without the email.
     """
     key, sender = brevo_api_key(), mail_from()
 
-    def send(email: Email) -> None:
+    def send(email: Email) -> bool:
         if not key or not sender:
             log.warning("Email is off, because BREVO_API_KEY or MAIL_FROM is not set")
-            return
+            return False
         message = {
             "sender": {"name": "TurimApp", "email": sender},
             "to": [{"email": email.to}],
@@ -54,12 +54,13 @@ def get_send_email(http: Annotated[httpx2.Client, Depends(get_http)]) -> Callabl
             answer = http.post(BREVO_URL, json=message, headers={"api-key": key})
         except httpx2.HTTPError as error:
             log.warning("An email was not sent: %s", type(error).__name__)
-            return
+            return False
         if not answer.is_success:
             # Brevo explains the reason here, for example a wrong key or a blocked address.
             log.warning("An email was not sent: %s %s", answer.status_code, answer.text[:300])
+        return answer.is_success
 
     return send
 
 
-SendEmail = Annotated[Callable[[Email], None], Depends(get_send_email)]
+SendEmail = Annotated[Callable[[Email], bool], Depends(get_send_email)]

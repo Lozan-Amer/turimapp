@@ -15,7 +15,7 @@ checks the signed token that Firebase gives to a signed-in user, so it needs no 
     uvicorn app.main:app --reload --env-file .env
 
 Open http://localhost:8000/docs to see and try the API. The tables are created at startup, and
-columns that are missing in older `services` and `users` tables are added there too.
+columns that are missing in older `services`, `users` and `appointments` tables are added there too.
 
 ## Endpoints
 
@@ -37,6 +37,7 @@ columns that are missing in older `services` and `users` tables are added there 
 | `GET /businesses/{id}/services` | the services of a business, by name | 200, 401, 403 not a customer, 404 no such business |
 | `GET /businesses/{id}/services/{id}/free-times` | when the service can start, for today and the next 13 days | 200, 401, 403 not a customer, 404 no such business or service |
 | `POST /businesses/{id}/services/{id}/appointments` | books one of the free times for me | 201, 401, 403 not a customer, 404 no such business or service, 409 this time is not free, 422 wrong input |
+| `POST /reminders` | emails everyone who has an appointment tomorrow | 200, 401 not our scheduler, 503 some emails failed |
 
 `business_name` in `GET /me` is null for a customer, and for an owner who signed up before the field
 existed. The app asks such an owner for the name, and only then does the business join the list.
@@ -73,6 +74,13 @@ so it stays valid if an email fails, and the reason goes to the log. To connect 
 `write_emails` with `Change.MOVED` or `Change.CANCELLED` before the commit, and send after it, like in
 `app/appointments.py`. The email address is copied from the Firebase token on `POST /me` and `GET /me`.
 Without `BREVO_API_KEY` and `MAIL_FROM` nothing is sent.
+
+Every evening at 20:00 in Israel, Google Cloud Scheduler calls `POST /reminders`, and each customer who
+has an appointment tomorrow gets an email (TUR-26). The code is in `app/reminders.py`. The scheduler
+proves who it is with a token that Google signs, so nobody else can call it. The day that a customer
+was reminded of is saved with the appointment. So a second call sends nothing twice, a call after an
+error sends what is missing, and an appointment that moves to another day gets a new reminder. An
+appointment for tomorrow that was booked after 20:00 gets no reminder, only the email about the booking.
 
 To protect a new endpoint, take `UserId` (any signed-in user) or `require_role(Role.OWNER)` from
 `app/auth.py`. A signed-in user with the wrong role gets 403.
