@@ -15,6 +15,8 @@ os.environ["DATABASE_URL"] = os.environ.get(
     "TEST_DATABASE_URL", "postgresql+psycopg://postgres:postgres@localhost:5432/turimapp_test"
 )
 os.environ["FIREBASE_PROJECT_ID"] = "test-project"
+for name in ("BREVO_API_KEY", "MAIL_FROM"):  # no test may send a real email
+    os.environ.pop(name, None)
 
 from app.auth import get_google_keys
 from app.database import Base, get_engine

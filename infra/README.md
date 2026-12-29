@@ -20,10 +20,28 @@ Blaze plan.
 4. In GitHub, open the last CI run on `main` and choose "Re-run all jobs". When it passes, the
    deployment starts. The address appears on the run page: `https://PROJECT_ID.web.app`.
 
+## Email (TUR-25)
+
+Until this is done the app works as usual and sends no email.
+
+1. Open a free account in [Brevo](https://www.brevo.com). Under Settings > Senders, Domains, IPs,
+   add a sender and verify it with the code that arrives.
+2. Under Settings > SMTP & API > API Keys & MCP, generate an API key. Brevo shows it only once.
+3. In Cloud Shell, upload `setup-email.sh` and run `bash setup-email.sh PROJECT_ID`. It asks for the
+   sender address and the key.
+4. In GitHub, add the variable `EMAIL_ENABLED` with the value `true`. Then open the last CI run on `main`
+   and choose "Re-run all jobs". The deployment that follows it turns email on.
+5. In Brevo, under Settings > Security > Authorized IPs, make sure that blocking is off for API keys.
+   Cloud Run has no fixed address. Brevo can turn blocking on by itself, and then emails stop.
+
+When an email is not sent, the reason is in the logs of `turimapp-server` in Cloud Run. The free plan
+sends 300 emails a day. Without a domain of our own, Brevo replaces the sender address with one of
+its own, so a first email may land in spam. Brevo turns off a key that was not used for 90 days.
+
 ## Secrets
 
-This repository is public. The only secret is the database address. It stays in Google Secret Manager
-and only the server's account can read it. GitHub signs in to Google with a short-lived identity, so
+This repository is public. The secrets are the database address and the Brevo key. They stay in Google
+Secret Manager, with the sender address, and only the server's account can read them. GitHub signs in to Google with a short-lived identity, so
 there is no key to store or leak. The Firebase client settings are not secret: every visitor's
 browser receives them.
 

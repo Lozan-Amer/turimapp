@@ -1,4 +1,4 @@
-# AI-assisted (Claude), TUR-17 and TUR-18. Needs human review.
+# AI-assisted (Claude), TUR-17, TUR-18 and TUR-25. Needs human review.
 """Booking an appointment."""
 
 from datetime import date, datetime, timedelta
@@ -9,8 +9,10 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select
 
+from app.appointment_emails import Change, write_emails
 from app.auth import DbSession, require_role
 from app.database import Appointment, Business, Role, User
+from app.emails import SendEmail
 from app.free_times import ChosenBusiness, ChosenService, Now, get_free_times
 from app.working_hours import QuarterHour
 
@@ -41,6 +43,7 @@ def book_appointment(
     business: ChosenBusiness,
     session: DbSession,
     now: Now,
+    send_email: SendEmail,
 ) -> AppointmentOut:
     """Book one of the free times. The same rules that showed the time also accept it here."""
     # One booking at a time in each business. A second customer waits here until the first booking
@@ -63,5 +66,10 @@ def book_appointment(
         ends=ends.time(),
     )
     session.add(appointment)
+    emails = write_emails(Change.BOOKED, appointment, session)
     session.commit()
-    return AppointmentOut.model_validate(appointment)
+    booked = AppointmentOut.model_validate(appointment)
+    session.close()  # do not hold a database connection while the email service answers
+    for email in emails:
+        send_email(email)
+    return booked
