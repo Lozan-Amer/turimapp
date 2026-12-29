@@ -1,4 +1,4 @@
-# AI-assisted (Claude), TUR-25. Needs human review.
+# AI-assisted (Claude), TUR-25 and TUR-21. Needs human review.
 import json
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, time
@@ -150,36 +150,48 @@ def test_a_name_cannot_put_html_into_an_email(brevo, book):
         assert "&lt;a" in message["htmlContent"]
 
 
-# Moving and cancelling do not exist in the app yet (TUR-20 and TUR-21), so their emails are
-# tested directly.
+def test_cancelling_sends_an_email_to_the_customer_and_to_the_owner(
+    brevo, book, client, noa, set_now
+):
+    url = f"/me/appointments/{book().json()['id']}"
+    brevo.requests.clear()
+
+    set_now(f"{TUESDAY}T09:00")
+    assert client.delete(url, headers=noa).status_code == 409
+    assert brevo.requests == []
+
+    set_now(f"{TUESDAY}T08:00")
+    assert client.delete(url, headers=noa).status_code == 204
+    assert len(brevo.requests) == 2
+    to_noa, to_dana = brevo.sent["noa@example.com"], brevo.sent["dana@example.com"]
+    when = "יום שלישי, 29.12.2026, בשעה 09:00"
+    assert to_noa["subject"] == f"התור שלך בוטל: {when}"
+    assert to_dana["subject"] == f"תור בוטל: {when}"
+    assert "The business of dana" in to_noa["textContent"]
+    assert "לקוח: noa" in to_dana["textContent"]
+    assert "המועד הקודם" not in to_noa["textContent"]
 
 
-@pytest.fixture
-def write(brevo, book):
+def test_the_cancellation_stays_when_the_email_fails(brevo, book, client, noa):
+    url = f"/me/appointments/{book().json()['id']}"
+    brevo.answer = httpx2.ConnectTimeout("too slow")
+    assert client.delete(url, headers=noa).status_code == 204
+    assert client.get("/me/appointments", headers=noa).json() == []
+
+
+# Moving does not exist in the app yet (TUR-20), so its emails are tested directly.
+
+
+def test_a_moved_appointment_shows_the_new_time_and_the_old_one(brevo, book):
     book()
-
-    def emails(change, **more):
-        with Session(get_engine()) as session:
-            appointment = session.scalars(select(Appointment)).one()
-            return write_emails(change, appointment, session, **more)
-
-    return emails
-
-
-def test_a_moved_appointment_shows_the_new_time_and_the_old_one(write):
-    to_noa, to_dana = write(Change.MOVED, moved_from=(date(2027, 1, 3), time(16, 15)))
+    with Session(get_engine()) as session:
+        appointment = session.scalars(select(Appointment)).one()
+        old = (date(2027, 1, 3), time(16, 15))
+        to_noa, to_dana = write_emails(Change.MOVED, appointment, session, moved_from=old)
     assert to_noa.subject == "מועד התור שלך השתנה: יום שלישי, 29.12.2026, בשעה 09:00"
     assert to_dana.subject.startswith("מועד של תור השתנה: ")
     for email in (to_noa, to_dana):
         assert "המועד הקודם: יום ראשון, 03.01.2027, בשעה 16:15" in email.text
-
-
-def test_a_cancelled_appointment_says_so(write):
-    to_noa, to_dana = write(Change.CANCELLED)
-    assert (to_noa.to, to_dana.to) == ("noa@example.com", "dana@example.com")
-    assert "התור שלך בוטל." in to_noa.text
-    assert "תור בוטל." in to_dana.text
-    assert "המועד הקודם" not in to_noa.text
 
 
 # Where the email address comes from

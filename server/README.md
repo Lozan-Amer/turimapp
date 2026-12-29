@@ -33,6 +33,7 @@ columns that are missing in older `services`, `users` and `appointments` tables 
 | `PUT /me/business` | sets the name of my business | 200, 401, 403 not an owner, 422 wrong input |
 | `GET /me/appointments/today` | today's appointments in my business, by time | 200, 401, 403 not an owner |
 | `GET /me/appointments` | the appointments I booked and that did not end yet, the nearest first | 200, 401, 403 not a customer |
+| `DELETE /me/appointments/{id}` | cancels an appointment that I booked | 204, 401, 403 not a customer, 404 not mine or missing, 409 too late |
 | `GET /businesses` | all the businesses, by name | 200, 401, 403 not a customer |
 | `GET /businesses/{id}/services` | the services of a business, by name | 200, 401, 403 not a customer, 404 no such business |
 | `GET /businesses/{id}/services/{id}/free-times` | when the service can start, for today and the next 13 days | 200, 401, 403 not a customer, 404 no such business or service |
@@ -61,17 +62,21 @@ the server handles them one after the other: the first gets the time and the sec
 
 The list of a customer has one item for each appointment, in any business:
 `{"id": ..., "day": "2026-12-29", "starts": "09:15", "ends": "10:00", "business": {"id": ..., "name":
-...}, "service": {"id": ..., "name": ...}}`. An appointment leaves the list when it ends. The ones of
+...}, "service": {"id": ..., "name": ...}, "can_change": true}`. An appointment leaves the list when it ends. The ones of
 a deleted service stay, but that service has no free times anymore.
+
+A customer can cancel until 10:00 on the day of the appointment, or until it starts if that is
+earlier. `can_change` says if that is still possible, by the clock in Israel. The rule is in
+`app/my_appointments.py`. Cancelling deletes the appointment, so its time is free again.
 
 The diary is `{"day": "2026-12-29", "appointments": [...]}`. Each appointment has `starts`, `ends`,
 `service_name` and `customer_name`. Today is the present day in Israel. Appointments that already
 ended stay in it, and so do the ones of a deleted service.
 
-After a booking, the customer and the owner get an email (TUR-25). The texts are in
-`app/appointment_emails.py`, and `app/emails.py` sends them through Brevo. The booking is saved first,
+After a booking or a cancellation, the customer and the owner get an email (TUR-25). The texts are in
+`app/appointment_emails.py`, and `app/emails.py` sends them through Brevo. The change is saved first,
 so it stays valid if an email fails, and the reason goes to the log. To connect another change, call
-`write_emails` with `Change.MOVED` or `Change.CANCELLED` before the commit, and send after it, like in
+`write_emails` with `Change.MOVED` before the commit, and send after it, like in
 `app/appointments.py`. The email address is copied from the Firebase token on `POST /me` and `GET /me`.
 Without `BREVO_API_KEY` and `MAIL_FROM` nothing is sent.
 

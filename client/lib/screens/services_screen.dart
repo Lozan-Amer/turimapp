@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../auth/auth_service.dart';
 import '../services/services_api.dart';
+import 'action_dialog.dart';
 
 /// An owner sets here what customers can book, and how long each service takes.
 class ServicesScreen extends StatefulWidget {
@@ -139,7 +140,7 @@ class _EditDialogState extends State<_EditDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return _ActionDialog(
+    return ActionDialog(
       title: widget.service == null ? 'שירות חדש' : 'עריכת שירות',
       actionLabel: 'שמירה',
       isValid: () => _form.currentState!.validate(),
@@ -195,98 +196,11 @@ class _DeleteDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return _ActionDialog(
+    return ActionDialog(
       title: 'למחוק את השירות?',
       actionLabel: 'מחיקה',
       action: () => api.delete(service.id),
       child: Text('"${service.name}" יימחק ולא יהיה אפשר לשחזר אותו.'),
-    );
-  }
-}
-
-/// The shared frame of both dialogs. It stays open until the server confirms,
-/// so a failure is shown and nothing that was typed is lost.
-class _ActionDialog extends StatefulWidget {
-  const _ActionDialog({
-    required this.title,
-    required this.actionLabel,
-    required this.action,
-    required this.child,
-    this.isValid,
-  });
-
-  final String title;
-  final String actionLabel;
-  final Future<void> Function() action;
-  final Widget child;
-  final bool Function()? isValid;
-
-  @override
-  State<_ActionDialog> createState() => _ActionDialogState();
-}
-
-class _ActionDialogState extends State<_ActionDialog> {
-  bool _busy = false;
-  String? _error;
-
-  Future<void> _run() async {
-    if (widget.isValid?.call() == false) return;
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    try {
-      await widget.action();
-      if (mounted) Navigator.of(context).pop(true);
-    } on AppError catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _busy = false;
-        _error = error.message;
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return PopScope(
-      canPop: !_busy,
-      child: AlertDialog(
-        title: Text(widget.title),
-        scrollable: true,
-        content: SizedBox(
-          width: 360,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 16,
-            children: [
-              // Locked while waiting for the server.
-              AbsorbPointer(absorbing: _busy, child: widget.child),
-              if (_error != null)
-                Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    _error!,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: _busy ? null : () => Navigator.of(context).pop(false),
-            child: const Text('ביטול'),
-          ),
-          FilledButton(
-            onPressed: _busy ? null : _run,
-            child: Text(_busy ? 'רק רגע…' : widget.actionLabel),
-          ),
-        ],
-      ),
     );
   }
 }
