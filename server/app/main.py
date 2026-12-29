@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, StringConstraints, model_validator
 from sqlalchemy.exc import IntegrityError
 
 from app.appointments import router as appointments_router
-from app.auth import DbSession, UserId
+from app.auth import DbSession, UserEmail, UserId
 from app.businesses import BusinessName
 from app.businesses import router as businesses_router
 from app.config import cors_origins, firebase_project_id
@@ -75,16 +75,22 @@ def get_health() -> dict[str, str]:
 
 
 @app.get("/me")
-def get_my_profile(user_id: UserId, session: DbSession) -> ProfileOut:
+def get_my_profile(user_id: UserId, email: UserEmail, session: DbSession) -> ProfileOut:
     user = session.get(User, user_id)
     if user is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No profile yet")
+    # The app calls this whenever it opens, so our copy of the email stays the same as in Firebase.
+    if email and user.email != email:
+        user.email = email
+        session.commit()
     return ProfileOut.model_validate(user)
 
 
 @app.post("/me", status_code=status.HTTP_201_CREATED)
-def create_my_profile(profile: ProfileIn, user_id: UserId, session: DbSession) -> ProfileOut:
-    user = User(id=user_id, name=profile.name, role=profile.role)
+def create_my_profile(
+    profile: ProfileIn, user_id: UserId, email: UserEmail, session: DbSession
+) -> ProfileOut:
+    user = User(id=user_id, name=profile.name, role=profile.role, email=email)
     if profile.business_name is not None:
         user.business = Business(name=profile.business_name)
     session.add(user)

@@ -3,7 +3,7 @@
 
 from collections.abc import Callable
 from functools import lru_cache
-from typing import Annotated
+from typing import Annotated, Any
 
 import jwt
 from fastapi import Depends, HTTPException, status
@@ -34,11 +34,11 @@ def _unauthorized() -> HTTPException:
     )
 
 
-def get_user_id(
+def get_claims(
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
     google_keys: Annotated[jwt.PyJWKClient, Depends(get_google_keys)],
-) -> str:
-    """Check the Firebase ID token and return the user id that is inside it.
+) -> dict[str, Any]:
+    """Check the Firebase ID token and return what it says about the user.
 
     The checks are the ones Firebase lists for servers that verify tokens themselves:
     https://firebase.google.com/docs/auth/admin/verify-id-tokens
@@ -65,10 +65,22 @@ def get_user_id(
         raise _unauthorized() from error
     if not claims["sub"]:
         raise _unauthorized()
+    return claims
+
+
+Claims = Annotated[dict[str, Any], Depends(get_claims)]
+
+
+def get_user_id(claims: Claims) -> str:
     return claims["sub"]
 
 
+def get_user_email(claims: Claims) -> str | None:
+    return claims.get("email")
+
+
 UserId = Annotated[str, Depends(get_user_id)]
+UserEmail = Annotated[str | None, Depends(get_user_email)]
 DbSession = Annotated[Session, Depends(get_session)]
 
 

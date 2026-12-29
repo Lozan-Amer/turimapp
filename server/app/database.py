@@ -37,13 +37,17 @@ class Role(StrEnum):
 
 
 class User(Base):
-    """What TurimApp knows about a person. The password and email stay in Firebase."""
+    """What TurimApp knows about a person. The password stays in Firebase."""
 
     __tablename__ = "users"
 
     # The user id that Firebase gave. As the primary key, it allows one profile per account.
     id: Mapped[str] = mapped_column(String(128), primary_key=True)
     name: Mapped[str] = mapped_column(String(80))
+    # A copy from Firebase, because an owner gets an email when a customer books, and only the
+    # customer is signed in at that moment (TUR-25). Missing until someone who signed up before
+    # TUR-25 opens the app again.
+    email: Mapped[str | None] = mapped_column(String(320))
     role: Mapped[Role] = mapped_column(
         Enum(
             Role,
@@ -145,11 +149,12 @@ def get_engine() -> Engine:
 
 
 def create_tables() -> None:
-    """Create the tables that are missing, and update a services table from before TUR-17."""
+    """Create the tables that are missing, and update tables that are older than the code."""
     with get_engine().begin() as connection:
         # Two servers that start together wait for each other here. The number is only a name.
         connection.execute(text("SELECT pg_advisory_xact_lock(17)"))
         _let_services_be_hidden(connection)
+        _let_users_have_an_email(connection)
         Base.metadata.create_all(connection)
 
 
@@ -169,6 +174,11 @@ def _let_services_be_hidden(connection: Connection) -> None:
     )
     [name_index] = [i for i in Service.__table__.indexes if i.name == "service_name_once_per_owner"]
     name_index.create(connection)
+
+
+def _let_users_have_an_email(connection: Connection) -> None:
+    if inspect(connection).has_table("users"):
+        connection.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS email VARCHAR(320)"))
 
 
 def get_session() -> Iterator[Session]:

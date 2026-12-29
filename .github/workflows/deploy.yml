@@ -78,8 +78,13 @@ jobs:
             FIREBASE_PROJECT_ID=${{ vars.GCP_PROJECT_ID }}
             CORS_ORIGINS=https://${{ vars.GCP_PROJECT_ID }}.web.app\,https://${{ vars.GCP_PROJECT_ID }}.firebaseapp.com
           env_vars_update_strategy: overwrite # the server gets exactly these, and nothing from older deployments
+          # The two email secrets exist only after infra/setup-email.sh. Naming a missing one fails the
+          # deployment, so they wait for the variable EMAIL_ENABLED.
           secrets: |-
             DATABASE_URL=DATABASE_URL:latest
+            ${{ vars.EMAIL_ENABLED == 'true' && 'BREVO_API_KEY=BREVO_API_KEY:latest' || '' }}
+            ${{ vars.EMAIL_ENABLED == 'true' && 'MAIL_FROM=MAIL_FROM:latest' || '' }}
+          secrets_update_strategy: overwrite
           flags: >-
             --min=0 --max=1 --cpu-throttling --cpu=1 --memory=512Mi --timeout=30
             --service-account=turimapp-server@${{ vars.GCP_PROJECT_ID }}.iam.gserviceaccount.com

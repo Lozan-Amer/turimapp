@@ -1,6 +1,6 @@
 # TurimApp server (Python API)
 
-FastAPI and PostgreSQL. Firebase Authentication keeps the emails and passwords. This server only
+FastAPI and PostgreSQL. Firebase Authentication keeps the passwords. This server only
 checks the signed token that Firebase gives to a signed-in user, so it needs no Firebase secret.
 
 ## First time
@@ -14,8 +14,8 @@ checks the signed token that Firebase gives to a signed-in user, so it needs no 
 
     uvicorn app.main:app --reload --env-file .env
 
-Open http://localhost:8000/docs to see and try the API. The tables are created at startup, and a
-`services` table from before appointments existed gets its new `hidden` column there too.
+Open http://localhost:8000/docs to see and try the API. The tables are created at startup, and
+columns that are missing in older `services` and `users` tables are added there too.
 
 ## Endpoints
 
@@ -60,6 +60,13 @@ the server handles them one after the other: the first gets the time and the sec
 The diary is `{"day": "2026-12-29", "appointments": [...]}`. Each appointment has `starts`, `ends`,
 `service_name` and `customer_name`. Today is the present day in Israel. Appointments that already
 ended stay in it, and so do the ones of a deleted service.
+
+After a booking, the customer and the owner get an email (TUR-25). The texts are in
+`app/appointment_emails.py`, and `app/emails.py` sends them through Brevo. The booking is saved first,
+so it stays valid if an email fails, and the reason goes to the log. To connect another change, call
+`write_emails` with `Change.MOVED` or `Change.CANCELLED` before the commit, and send after it, like in
+`app/appointments.py`. The email address is copied from the Firebase token on `POST /me` and `GET /me`.
+Without `BREVO_API_KEY` and `MAIL_FROM` nothing is sent.
 
 To protect a new endpoint, take `UserId` (any signed-in user) or `require_role(Role.OWNER)` from
 `app/auth.py`. A signed-in user with the wrong role gets 403.
