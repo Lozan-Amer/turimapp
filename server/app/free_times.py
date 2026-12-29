@@ -1,4 +1,4 @@
-# AI-assisted (Claude), TUR-16. Needs human review.
+# AI-assisted (Claude), TUR-16 and TUR-20. Needs human review.
 """When a customer can come: the services of a business, and the free times for each of them."""
 
 from collections.abc import Iterable
@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
 from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from app.auth import DbSession, require_role
 from app.database import Appointment, Business, Role, Service, WorkingHours
@@ -102,11 +103,18 @@ def get_services(business: ChosenBusiness, session: DbSession) -> list[ServiceOu
     return [ServiceOut.model_validate(row) for row in rows]
 
 
-@router.get("/{service_id}/free-times")
-def get_free_times(
-    service: ChosenService, business: ChosenBusiness, session: DbSession, now: Now
+def load_free_days(
+    service: Service,
+    business: Business,
+    session: Session,
+    now: datetime,
+    moving: Appointment | None = None,
 ) -> list[FreeDay]:
-    """Today and the days after it, in order. A day without free times has an empty list."""
+    """Today and the days after it, in order. A day without free times has an empty list.
+
+    An appointment that is moving (TUR-20) does not block its own time, so it can also move by a
+    quarter of an hour.
+    """
     week: dict[int, list[Range]] = {}
     for hours in session.scalars(
         select(WorkingHours).where(WorkingHours.owner_id == business.owner_id)
@@ -122,6 +130,8 @@ def get_free_times(
             Appointment.day < now.date() + timedelta(days=DAYS_AHEAD),
         )
     ):
+        if moving is not None and appointment.id == moving.id:
+            continue
         taken.setdefault(appointment.day, []).append((appointment.starts, appointment.ends))
 
     days = []
@@ -134,3 +144,11 @@ def get_free_times(
             times = [start for start in times if start >= now.time()]
         days.append(FreeDay(day=day, times=times))
     return days
+
+
+@router.get("/{service_id}/free-times")
+def get_free_times(
+    service: ChosenService, business: ChosenBusiness, session: DbSession, now: Now
+) -> list[FreeDay]:
+    """Today and the days after it, in order. A day without free times has an empty list."""
+    return load_free_days(service, business, session, now)

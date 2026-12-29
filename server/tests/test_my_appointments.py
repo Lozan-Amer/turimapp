@@ -1,8 +1,12 @@
-# AI-assisted (Claude), TUR-35 and TUR-21. Needs human review.
+# AI-assisted (Claude), TUR-35, TUR-21 and TUR-20. Needs human review.
 from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier, BrokenBarrierError
 from uuid import uuid4
 
 import pytest
+from sqlalchemy import event
+
+from app.database import Appointment
 
 URL = "/me/appointments"
 
@@ -52,6 +56,7 @@ def test_an_appointment_has_everything_needed_to_show_and_manage_it(
             "business": business,
             "service": {"id": haircut["id"], "name": "תספורת"},
             "can_change": True,
+            "can_move": True,
         }
     ]
 
@@ -191,3 +196,192 @@ def test_two_requests_that_cancel_together(open_business, noa, book, cancel):
     with ThreadPoolExecutor() as pool:
         answers = [pool.submit(cancel, noa, booked["id"]) for _ in range(2)]
         assert sorted(answer.result() for answer in answers) == [204, 404]
+
+
+# Moving (TUR-20)
+
+
+@pytest.fixture
+def move(client):
+    def send(customer, id, day, starts):
+        return client.put(f"{URL}/{id}", json={"day": day, "starts": starts}, headers=customer)
+
+    return send
+
+
+@pytest.fixture
+def times_to_move_to(client):
+    def load(customer, id):
+        response = client.get(f"{URL}/{id}/free-times", headers=customer)
+        assert response.status_code == 200
+        return {day["day"]: day["times"] for day in response.json() if day["times"]}
+
+    return load
+
+
+def places(appointments):
+    return [(a["id"], a["day"], a["starts"], a["ends"]) for a in appointments]
+
+
+def test_a_moved_appointment_leaves_its_old_time_free(
+    open_business, noa, sign_up, book, mine, move, free_days
+):
+    _, haircut = open_business()
+    booked = book(noa, haircut, TUESDAY, "09:00")
+
+    answer = move(noa, booked["id"], SUNDAY, "16:15")
+
+    assert answer.status_code == 200
+    moved = {"id": booked["id"], "day": SUNDAY, "starts": "16:15", "ends": "17:00"}
+    assert answer.json() == moved
+    assert places(mine(noa)) == [(booked["id"], SUNDAY, "16:15", "17:00")]
+    free = free_days(sign_up("omer", role="customer"), haircut)
+    assert free[TUESDAY] == ["09:00", "09:15"]
+    assert SUNDAY not in free
+
+
+def test_an_appointment_can_move_by_a_quarter_of_an_hour(
+    open_business, noa, book, mine, move, times_to_move_to
+):
+    """The new time overlaps the old one, and only this appointment is in the way."""
+    _, haircut = open_business()
+    booked = book(noa, haircut, TUESDAY, "09:00")
+    # Without 09:00, where it already is.
+    assert times_to_move_to(noa, booked["id"])[TUESDAY] == ["09:15"]
+    assert move(noa, booked["id"], TUESDAY, "09:15").status_code == 200
+    assert places(mine(noa)) == [(booked["id"], TUESDAY, "09:15", "10:00")]
+
+
+@pytest.mark.parametrize(
+    ("day", "starts"),
+    [
+        (SUNDAY, "16:00"),  # omer is there
+        (SUNDAY, "16:15"),  # overlaps omer
+        (TUESDAY, "09:30"),  # ends after the business closes
+        ("2026-12-30", "09:00"),  # a closed day
+        ("2026-12-22", "09:00"),  # in the past
+        ("2027-01-12", "09:00"),  # more than two weeks ahead
+    ],
+)
+def test_after_a_refusal_the_appointment_stays_where_it_was(
+    open_business, noa, sign_up, book, mine, move, times_to_move_to, day, starts
+):
+    _, haircut = open_business()
+    booked = book(noa, haircut, TUESDAY, "09:00")
+    book(sign_up("omer", role="customer"), haircut, SUNDAY, "16:00")
+    before = mine(noa)
+
+    assert starts not in times_to_move_to(noa, booked["id"]).get(day, [])
+    assert move(noa, booked["id"], day, starts).status_code == 409
+    assert mine(noa) == before
+
+
+@pytest.mark.parametrize(
+    ("now", "allowed"), [(f"{SUNDAY}T09:59:59", True), (f"{SUNDAY}T10:00", False)]
+)
+def test_until_when_a_customer_can_move(
+    client, open_business, noa, book, mine, move, set_now, now, allowed
+):
+    """The same rule as cancelling. Its other cases are tested there."""
+    _, haircut = open_business()
+    booked = book(noa, haircut, SUNDAY, "16:00")
+    set_now(now)
+    assert [a["can_move"] for a in mine(noa)] == [allowed]
+    times = client.get(f"{URL}/{booked['id']}/free-times", headers=noa)
+    assert times.status_code == (200 if allowed else 403)
+    assert move(noa, booked["id"], SUNDAY, "16:15").status_code == (200 if allowed else 403)
+    assert [a["starts"] for a in mine(noa)] == ["16:15" if allowed else "16:00"]
+
+
+def test_an_appointment_of_a_deleted_service_cannot_move_but_can_be_cancelled(
+    client, open_business, noa, book, mine, move
+):
+    dana, haircut = open_business()
+    booked = book(noa, haircut, TUESDAY, "09:00")
+    assert client.delete(f"/me/services/{haircut['id']}", headers=dana).status_code == 204
+
+    [appointment] = mine(noa)
+    assert (appointment["can_change"], appointment["can_move"]) == (True, False)
+    assert client.get(f"{URL}/{booked['id']}/free-times", headers=noa).status_code == 403
+    assert move(noa, booked["id"], SUNDAY, "16:00").status_code == 403
+    assert mine(noa) == [appointment]
+
+
+def test_a_moved_appointment_gets_the_present_duration_of_the_service(
+    client, open_business, noa, book, mine, move, times_to_move_to
+):
+    dana, haircut = open_business()
+    booked = book(noa, haircut, TUESDAY, "09:00")
+    longer = {"name": "תספורת", "duration_minutes": 60}
+    url = f"/me/services/{haircut['id']}"
+    assert client.put(url, json=longer, headers=dana).status_code == 200
+
+    assert times_to_move_to(noa, booked["id"])[SUNDAY] == ["16:00"]
+    assert move(noa, booked["id"], SUNDAY, "16:00").status_code == 200
+    assert places(mine(noa)) == [(booked["id"], SUNDAY, "16:00", "17:00")]
+
+
+def test_only_the_customer_who_booked_can_move(client, open_business, noa, sign_up, book, move):
+    dana, haircut = open_business()
+    booked = book(noa, haircut, TUESDAY, "09:00")
+    omer = sign_up("omer", role="customer")
+    for person, id, status in [
+        ({}, booked["id"], 401),
+        (dana, booked["id"], 403),
+        (omer, booked["id"], 404),
+        (noa, uuid4(), 404),
+    ]:
+        assert client.get(f"{URL}/{id}/free-times", headers=person).status_code == status
+        assert move(person, id, SUNDAY, "16:00").status_code == status
+
+
+@pytest.fixture
+def same_moment():
+    """Hold every change that passed the check until a second one also passed it.
+
+    Like in test_appointments.py: without protection both always get here together.
+    """
+    both_passed = Barrier(2)
+
+    def wait(*_):
+        try:
+            both_passed.wait(timeout=1)
+        except BrokenBarrierError:
+            pass
+
+    for change in ("before_insert", "before_update"):
+        event.listen(Appointment, change, wait)
+    yield both_passed
+    for change in ("before_insert", "before_update"):
+        event.remove(Appointment, change, wait)
+
+
+def test_a_move_and_a_booking_of_the_same_time_together(
+    client, open_business, noa, sign_up, book, mine, move, services_url, same_moment
+):
+    _, haircut = open_business()
+    omer = sign_up("omer", role="customer")
+    booked = book(noa, haircut, TUESDAY, "09:00")  # waits a second alone, and breaks the barrier
+    same_moment.reset()
+    url = f"{services_url(omer)}/{haircut['id']}/appointments"
+    wanted = {"day": SUNDAY, "starts": "16:00"}
+    with ThreadPoolExecutor() as pool:
+        moving = pool.submit(move, noa, booked["id"], SUNDAY, "16:15")
+        booking = pool.submit(client.post, url, json=wanted, headers=omer)
+        statuses = (moving.result().status_code, booking.result().status_code)
+
+    assert statuses in [(200, 409), (409, 201)]
+    [appointment] = mine(noa)
+    assert appointment["day"] == (SUNDAY if statuses[0] == 200 else TUESDAY)
+
+
+def test_a_move_and_a_cancellation_together(open_business, noa, book, mine, move, cancel):
+    """Whoever is first, the appointment is gone and nothing fails in the middle."""
+    _, haircut = open_business()
+    booked = book(noa, haircut, TUESDAY, "09:00")
+    with ThreadPoolExecutor() as pool:
+        moving = pool.submit(move, noa, booked["id"], SUNDAY, "16:00")
+        cancelling = pool.submit(cancel, noa, booked["id"])
+        assert moving.result().status_code in (200, 404)
+        assert cancelling.result() == 204
+    assert mine(noa) == []

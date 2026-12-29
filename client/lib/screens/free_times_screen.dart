@@ -1,4 +1,4 @@
-// AI-assisted (Claude), TUR-16, TUR-17 and TUR-18. Needs human review.
+// AI-assisted (Claude), TUR-16, TUR-17, TUR-18 and TUR-20. Needs human review.
 import 'package:material_ui/material_ui.dart';
 
 import '../auth/auth_service.dart';
@@ -20,23 +20,63 @@ class FreeTimesScreen extends StatelessWidget {
   Widget build(BuildContext context) => LoadPage(
     title: business.name,
     load: () => api.loadFreeTimes(business, service),
-    builder: (context, days) => _FreeTimes(api, business, service, days),
+    builder: (context, days) => ChooseTime(
+      days: days,
+      reload: () => api.loadFreeTimes(business, service),
+      header: Text(
+        '${service.name}, ${durationText(service.minutes)}',
+        style: Theme.of(context).textTheme.titleLarge,
+      ),
+      actionLabel: 'קביעת התור',
+      notDone: 'והתור לא נקבע',
+      action: (day, time) => api.book(business, service, day, time),
+      // Replaces this screen, so going back does not return to the old free times.
+      onDone: (day, time) => Navigator.of(context).pushReplacement(
+        MaterialPageRoute<void>(
+          builder: (_) => BookedScreen(
+            business: business,
+            service: service,
+            when: whenText(day, time),
+          ),
+        ),
+      ),
+    ),
   );
 }
 
-class _FreeTimes extends StatefulWidget {
-  const _FreeTimes(this.api, this.business, this.service, this.days);
+/// Lets a customer choose one of the free times, for a new appointment or for
+/// one that moves (TUR-20).
+class ChooseTime extends StatefulWidget {
+  const ChooseTime({
+    required this.days,
+    required this.reload,
+    required this.header,
+    required this.actionLabel,
+    required this.notDone,
+    required this.action,
+    required this.onDone,
+    super.key,
+  });
 
-  final BusinessesApi api;
-  final Business business;
-  final Service service;
   final List<FreeDay> days;
 
+  /// Loads the free times again, after the chosen one was taken.
+  final Future<List<FreeDay>> Function() reload;
+  final Widget header;
+  final String actionLabel;
+
+  /// What did not happen when the chosen time was taken, such as והתור לא נקבע.
+  final String notDone;
+
+  /// Sends the choice to the server.
+  final Future<void> Function(DateTime day, String time) action;
+  final void Function(DateTime day, String time) onDone;
+
   @override
-  State<_FreeTimes> createState() => _FreeTimesState();
+  State<ChooseTime> createState() => _ChooseTimeState();
 }
 
-class _FreeTimesState extends State<_FreeTimes> {
+class _ChooseTimeState extends State<ChooseTime> {
   late List<FreeDay> _days = widget.days;
 
   /// Starts from the first day that has a free time. Null when there is none.
@@ -58,25 +98,15 @@ class _FreeTimesState extends State<_FreeTimes> {
     super.dispose();
   }
 
-  Future<void> _book(DateTime day, String time) async {
+  Future<void> _send(DateTime day, String time) async {
     setState(() {
       _busy = true;
       _error = null;
       _notice = null;
     });
     try {
-      await widget.api.book(widget.business, widget.service, day, time);
-      if (!mounted) return;
-      // Replaces this screen, so going back does not return to the old free times.
-      await Navigator.of(context).pushReplacement(
-        MaterialPageRoute<void>(
-          builder: (_) => BookedScreen(
-            business: widget.business,
-            service: widget.service,
-            when: _whenText(day, time),
-          ),
-        ),
-      );
+      await widget.action(day, time);
+      if (mounted) widget.onDone(day, time);
     } on TimeTakenError {
       await _refresh(day, time);
     } on AppError catch (error) {
@@ -90,12 +120,9 @@ class _FreeTimesState extends State<_FreeTimes> {
   /// if possible.
   Future<void> _refresh(DateTime day, String time) async {
     final taken =
-        'השעה $time ביום ${dayText(day)} כבר לא פנויה, והתור לא נקבע.';
+        'השעה $time ביום ${dayText(day)} כבר לא פנויה, ${widget.notDone}.';
     try {
-      final days = await widget.api.loadFreeTimes(
-        widget.business,
-        widget.service,
-      );
+      final days = await widget.reload();
       if (!mounted) return;
       setState(() {
         _days = days;
@@ -124,10 +151,7 @@ class _FreeTimesState extends State<_FreeTimes> {
       controller: _scroll,
       padding: const EdgeInsets.all(16),
       children: [
-        Text(
-          '${widget.service.name}, ${durationText(widget.service.minutes)}',
-          style: Theme.of(context).textTheme.titleLarge,
-        ),
+        widget.header,
         const SizedBox(height: 16),
         if (_notice case final notice?) ...[
           _Notice(notice),
@@ -180,7 +204,7 @@ class _FreeTimesState extends State<_FreeTimes> {
             Semantics(
               liveRegion: true,
               child: Text(
-                'בחרת: ${_whenText(chosen.day, time)}.',
+                'בחרת: ${whenText(chosen.day, time)}.',
                 style: titles,
               ),
             ),
@@ -196,8 +220,8 @@ class _FreeTimesState extends State<_FreeTimes> {
               const SizedBox(height: 16),
             ],
             FilledButton(
-              onPressed: _busy ? null : () => _book(chosen.day, time),
-              child: Text(_busy ? 'רק רגע…' : 'קביעת התור'),
+              onPressed: _busy ? null : () => _send(chosen.day, time),
+              child: Text(_busy ? 'רק רגע…' : widget.actionLabel),
             ),
           ],
         ],
@@ -233,4 +257,4 @@ class _Notice extends StatelessWidget {
 }
 
 /// A time such as יום שלישי 29.12 בשעה 09:00.
-String _whenText(DateTime day, String time) => 'יום ${dayText(day)} בשעה $time';
+String whenText(DateTime day, String time) => 'יום ${dayText(day)} בשעה $time';
