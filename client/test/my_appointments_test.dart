@@ -1,9 +1,10 @@
-// AI-assisted (Claude), TUR-35. Needs human review.
+// AI-assisted (Claude), TUR-35 and TUR-21. Needs human review.
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:turimapp/api_client.dart';
 import 'package:turimapp/appointments/appointments_api.dart';
 import 'package:turimapp/auth/profile_api.dart';
@@ -21,6 +22,9 @@ void main() {
   late List<Map<String, Object>> appointments;
   late bool down;
 
+  /// The answer to a request that cancels.
+  late int cancelStatus;
+
   setUp(() {
     profile = {'name': 'נועה', 'role': 'customer', 'business_name': null};
     appointments = [
@@ -32,6 +36,7 @@ void main() {
         'ends': '09:45',
         'business': {'id': 'b1', 'name': 'המספרה של דנה'},
         'service': {'id': 's1', 'name': 'תספורת'},
+        'can_change': true,
       },
       {
         'id': 'a2',
@@ -40,15 +45,24 @@ void main() {
         'ends': '17:00',
         'business': {'id': 'b2', 'name': 'המוסך של סעיד'},
         'service': {'id': 's2', 'name': 'החלפת שמן'},
+        'can_change': true,
       },
     ];
     down = false;
+    cancelStatus = 204;
   });
 
   Future<void> openHome(WidgetTester tester) async {
     final api = ApiClient(
       MockClient((request) async {
         if (down) throw http.ClientException('no connection');
+        if (request.method == 'DELETE') {
+          if (cancelStatus == 204) {
+            final id = request.url.pathSegments.last;
+            appointments.removeWhere((appointment) => appointment['id'] == id);
+          }
+          return http.Response('', cancelStatus);
+        }
         final answer = switch (request.url.path) {
           '/me' => profile,
           '/me/appointments' => appointments,
@@ -135,5 +149,91 @@ void main() {
     await openHome(tester);
     expect(find.text('התורים של היום'), findsOneWidget);
     expect(find.text('התורים שלי'), findsNothing);
+  });
+
+  // Cancelling (TUR-21)
+
+  final cancelButton = find.widgetWithText(OutlinedButton, 'ביטול התור');
+  final confirmButton = find.widgetWithText(FilledButton, 'ביטול התור');
+
+  Future<void> openDialog(WidgetTester tester) async {
+    await openHome(tester);
+    await tap(tester, 'התורים שלי');
+    await tester.tap(cancelButton.first);
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> confirm(WidgetTester tester) async {
+    await tester.tap(confirmButton);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('a customer cancels one appointment', (tester) async {
+    await openDialog(tester);
+    expect(
+      find.textContaining('תספורת, המספרה של דנה\nיום שלישי 29.12'),
+      findsOneWidget,
+    );
+    await confirm(tester);
+
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('התור בוטל.'), findsOneWidget);
+    expect(find.textContaining('המספרה של דנה'), findsNothing);
+    expect(find.textContaining('המוסך של סעיד'), findsOneWidget);
+  });
+
+  testWidgets('nothing is cancelled without a confirmation', (tester) async {
+    await openDialog(tester);
+    await tap(tester, 'חזרה');
+    expect(appointments, hasLength(2));
+    expect(cancelButton, findsNWidgets(2));
+  });
+
+  testWidgets('after the deadline there is an explanation and no button', (
+    tester,
+  ) async {
+    appointments.first['can_change'] = false;
+    await openHome(tester);
+    await tap(tester, 'התורים שלי');
+    expect(cancelButton, findsOneWidget);
+    expect(find.textContaining('לביטול צריך לפנות לעסק'), findsOneWidget);
+  });
+
+  testWidgets('the deadline passes while the list is open', (tester) async {
+    await openDialog(tester);
+    cancelStatus = 409;
+    appointments.first['can_change'] = false;
+    await confirm(tester);
+    expect(find.textContaining('צריך לפנות לעסק'), findsOneWidget);
+
+    await tap(tester, 'חזרה');
+    expect(find.text('התור בוטל.'), findsNothing);
+    expect(cancelButton, findsOneWidget);
+    expect(find.textContaining('לביטול צריך לפנות לעסק'), findsOneWidget);
+  });
+
+  testWidgets('an appointment that another tab already cancelled', (
+    tester,
+  ) async {
+    await openDialog(tester);
+    cancelStatus = 404;
+    appointments.removeAt(0);
+    await confirm(tester);
+    expect(find.text('התור בוטל.'), findsOneWidget);
+    expect(find.textContaining('המספרה של דנה'), findsNothing);
+  });
+
+  testWidgets('without a connection, the customer can try again', (
+    tester,
+  ) async {
+    await openDialog(tester);
+    down = true;
+    await confirm(tester);
+    expect(find.textContaining('אין חיבור לשרת'), findsOneWidget);
+
+    down = false;
+    await confirm(tester);
+    expect(find.text('התור בוטל.'), findsOneWidget);
+    expect(appointments, hasLength(1));
   });
 }
