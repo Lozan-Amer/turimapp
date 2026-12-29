@@ -58,14 +58,14 @@ the `id` of the appointment and when it `ends`. The end is saved with the appoin
 the duration of a service later does not move it. When two customers book at the very same moment,
 the server handles them one after the other: the first gets the time and the second gets 409.
 
-The diary is `{"day": "2026-12-29", "appointments": [...]}`. Each appointment has `starts`, `ends`,
-`service_name` and `customer_name`. Today is the present day in Israel. Appointments that already
-ended stay in it, and so do the ones of a deleted service.
-
 The list of a customer has one item for each appointment, in any business:
 `{"id": ..., "day": "2026-12-29", "starts": "09:15", "ends": "10:00", "business": {"id": ..., "name":
 ...}, "service": {"id": ..., "name": ...}}`. An appointment leaves the list when it ends. The ones of
 a deleted service stay, but that service has no free times anymore.
+
+The diary is `{"day": "2026-12-29", "appointments": [...]}`. Each appointment has `starts`, `ends`,
+`service_name` and `customer_name`. Today is the present day in Israel. Appointments that already
+ended stay in it, and so do the ones of a deleted service.
 
 To protect a new endpoint, take `UserId` (any signed-in user) or `require_role(Role.OWNER)` from
 `app/auth.py`. A signed-in user with the wrong role gets 403.
