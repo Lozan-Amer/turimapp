@@ -14,6 +14,12 @@ const weekDays = [
   (DateTime.saturday, 'שבת'),
 ];
 
+/// A day such as שלישי 29.12.
+String dayText(DateTime day) {
+  final (_, name) = weekDays.firstWhere((weekDay) => weekDay.$1 == day.weekday);
+  return '$name ${day.day}.${day.month}';
+}
+
 /// One range of open hours, such as 09:00 to 13:00.
 ///
 /// The times are text like "09:00", so comparing them as text also compares

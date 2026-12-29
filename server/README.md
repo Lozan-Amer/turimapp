@@ -32,6 +32,7 @@ columns that are missing in older `services` and `users` tables are added there 
 | `DELETE /me/services/{id}` | deletes it. Appointments that were already booked for it stay | 204, 401, 403, 404 |
 | `PUT /me/business` | sets the name of my business | 200, 401, 403 not an owner, 422 wrong input |
 | `GET /me/appointments/today` | today's appointments in my business, by time | 200, 401, 403 not an owner |
+| `GET /me/appointments` | the appointments I booked and that did not end yet, the nearest first | 200, 401, 403 not a customer |
 | `GET /businesses` | all the businesses, by name | 200, 401, 403 not a customer |
 | `GET /businesses/{id}/services` | the services of a business, by name | 200, 401, 403 not a customer, 404 no such business |
 | `GET /businesses/{id}/services/{id}/free-times` | when the service can start, for today and the next 13 days | 200, 401, 403 not a customer, 404 no such business or service |
@@ -56,6 +57,11 @@ To book, send one of the free times: `{"day": "2026-12-29", "starts": "09:15"}`.
 the `id` of the appointment and when it `ends`. The end is saved with the appointment, so changing
 the duration of a service later does not move it. When two customers book at the very same moment,
 the server handles them one after the other: the first gets the time and the second gets 409.
+
+The list of a customer has one item for each appointment, in any business:
+`{"id": ..., "day": "2026-12-29", "starts": "09:15", "ends": "10:00", "business": {"id": ..., "name":
+...}, "service": {"id": ..., "name": ...}}`. An appointment leaves the list when it ends. The ones of
+a deleted service stay, but that service has no free times anymore.
 
 The diary is `{"day": "2026-12-29", "appointments": [...]}`. Each appointment has `starts`, `ends`,
 `service_name` and `customer_name`. Today is the present day in Israel. Appointments that already

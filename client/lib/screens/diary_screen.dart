@@ -20,7 +20,7 @@ class DiaryScreen extends StatelessWidget {
       return ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          Text(_dayText(diary.day), style: texts.titleLarge),
+          Text('יום ${dayText(diary.day)}', style: texts.titleLarge),
           const SizedBox(height: 4),
           Text(_countText(diary.appointments.length)),
           const SizedBox(height: 16),
@@ -38,12 +38,6 @@ class DiaryScreen extends StatelessWidget {
       );
     },
   );
-}
-
-/// A day such as יום שלישי 29.12.
-String _dayText(DateTime day) {
-  final (_, name) = weekDays.firstWhere((weekDay) => weekDay.$1 == day.weekday);
-  return 'יום $name ${day.day}.${day.month}';
 }
 
 String _countText(int count) => switch (count) {

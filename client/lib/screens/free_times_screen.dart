@@ -90,7 +90,7 @@ class _FreeTimesState extends State<_FreeTimes> {
   /// if possible.
   Future<void> _refresh(DateTime day, String time) async {
     final taken =
-        'השעה $time ביום ${_dayText(day)} כבר לא פנויה, והתור לא נקבע.';
+        'השעה $time ביום ${dayText(day)} כבר לא פנויה, והתור לא נקבע.';
     try {
       final days = await widget.api.loadFreeTimes(
         widget.business,
@@ -144,7 +144,7 @@ class _FreeTimesState extends State<_FreeTimes> {
             children: [
               for (final day in _days)
                 ChoiceChip(
-                  label: Text(_dayText(day.day)),
+                  label: Text(dayText(day.day)),
                   selected: day == chosen,
                   // A day without free times is shown, but cannot be chosen.
                   onSelected: day.times.isEmpty
@@ -233,11 +233,4 @@ class _Notice extends StatelessWidget {
 }
 
 /// A time such as יום שלישי 29.12 בשעה 09:00.
-String _whenText(DateTime day, String time) =>
-    'יום ${_dayText(day)} בשעה $time';
-
-/// A day such as שלישי 29.12.
-String _dayText(DateTime day) {
-  final (_, name) = weekDays.firstWhere((weekDay) => weekDay.$1 == day.weekday);
-  return '$name ${day.day}.${day.month}';
-}
+String _whenText(DateTime day, String time) => 'יום ${dayText(day)} בשעה $time';

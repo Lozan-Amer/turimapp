@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:turimapp/api_client.dart';
+import 'package:turimapp/appointments/appointments_api.dart';
 import 'package:turimapp/auth/auth_service.dart';
 import 'package:turimapp/auth/profile_api.dart';
 import 'package:turimapp/auth/session.dart';
@@ -98,6 +99,7 @@ void main() {
           ServicesApi(apiClient),
           BusinessesApi(apiClient),
           DiaryApi(apiClient),
+          AppointmentsApi(apiClient),
         ),
       ),
     );

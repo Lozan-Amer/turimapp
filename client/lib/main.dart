@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 
 import 'api_client.dart';
+import 'appointments/appointments_api.dart';
 import 'auth/auth_service.dart';
 import 'auth/profile_api.dart';
 import 'auth/session.dart';
@@ -43,6 +44,7 @@ Future<void> main() async {
         ServicesApi(api),
         BusinessesApi(api),
         DiaryApi(api),
+        AppointmentsApi(api),
       ),
     ),
   );
@@ -81,7 +83,8 @@ class SessionGate extends StatelessWidget {
     this.workingHours,
     this.services,
     this.businesses,
-    this.diary, {
+    this.diary,
+    this.appointments, {
     super.key,
   });
 
@@ -90,6 +93,7 @@ class SessionGate extends StatelessWidget {
   final ServicesApi services;
   final BusinessesApi businesses;
   final DiaryApi diary;
+  final AppointmentsApi appointments;
 
   @override
   Widget build(BuildContext context) {
@@ -113,6 +117,7 @@ class SessionGate extends StatelessWidget {
           services,
           businesses,
           diary,
+          appointments,
         ),
       },
     );
