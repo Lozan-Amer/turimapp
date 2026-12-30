@@ -91,8 +91,8 @@ class HomeScreen extends StatelessWidget {
                   _HomeCard(
                     icon: Icons.calendar_month_outlined,
                     highlighted: true,
-                    title: 'התורים של היום',
-                    subtitle: 'מי מגיע, ובאיזו שעה',
+                    title: 'יומן התורים',
+                    subtitle: 'מי מגיע היום ובימים הבאים',
                     onTap: () => open(DiaryScreen(diary)),
                   ),
                   _HomeCard(

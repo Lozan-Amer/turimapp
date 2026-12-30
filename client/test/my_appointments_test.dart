@@ -185,7 +185,7 @@ void main() {
   testWidgets('an owner does not have this list', (tester) async {
     profile = {'name': 'דנה', 'role': 'owner', 'business_name': 'המספרה'};
     await openHome(tester);
-    expect(find.text('התורים של היום'), findsOneWidget);
+    expect(find.text('יומן התורים'), findsOneWidget);
     expect(find.text('התורים שלי'), findsNothing);
   });
 

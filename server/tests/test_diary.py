@@ -1,7 +1,8 @@
-# AI-assisted (Claude), TUR-19. Needs human review.
+# AI-assisted (Claude), TUR-19 and TUR-36. Needs human review.
 import pytest
 
 URL = "/me/appointments/today"
+DAYS_URL = "/me/appointments/days"
 
 # The clock of these tests stops on Tuesday 2026-12-29 at 08:00. The business is open that day
 # from 09:00 to 10:00, and on Sunday from 16:00 to 17:00.
@@ -111,6 +112,63 @@ def test_a_new_duration_does_not_change_the_end(client, open_business, noa, book
     assert diary(dana)["appointments"][0]["ends"] == "09:45"
 
 
-def test_only_a_signed_in_owner_has_a_diary(client, noa):
-    assert client.get(URL).status_code == 401
-    assert client.get(URL, headers=noa).status_code == 403
+@pytest.mark.parametrize("url", [URL, DAYS_URL])
+def test_only_a_signed_in_owner_has_a_diary(client, noa, url):
+    assert client.get(url).status_code == 401
+    assert client.get(url, headers=noa).status_code == 403
+
+
+@pytest.fixture
+def busy_days(client):
+    """The days of the diary that have appointments."""
+
+    def load(owner):
+        response = client.get(DAYS_URL, headers=owner)
+        assert response.status_code == 200
+        return {day["day"]: summary(day) for day in response.json() if day["appointments"]}
+
+    return load
+
+
+def test_every_appointment_is_on_its_own_day(
+    client, open_business, noa, sign_up, book, add_beard, busy_days
+):
+    dana, haircut = open_business()
+    beard = add_beard(dana)
+    omer = sign_up("omer", role="customer")
+    book(noa, haircut, SUNDAY, "16:15")
+    book(omer, beard, SUNDAY, "16:00")
+    book(omer, haircut, TUESDAY, "09:00")
+
+    assert busy_days(dana) == {
+        TUESDAY: [("09:00", "תספורת", "omer")],
+        SUNDAY: [("16:00", "זקן", "omer"), ("16:15", "תספורת", "noa")],
+    }
+    days = [day["day"] for day in client.get(DAYS_URL, headers=dana).json()]
+    assert len(days) == 14
+    assert days == sorted(days)
+    assert days[0] == TUESDAY
+
+
+def test_the_last_day_that_can_be_booked_is_in_the_diary(open_business, noa, book, busy_days):
+    dana, haircut = open_business()
+    book(noa, haircut, "2027-01-10", "16:00")  # the last Sunday that is open for booking
+    assert list(busy_days(dana)) == ["2027-01-10"]
+
+
+def test_past_days_leave_the_diary(open_business, noa, book, busy_days, set_now):
+    dana, haircut = open_business()
+    book(noa, haircut, TUESDAY, "09:00")
+    book(noa, haircut, SUNDAY, "16:00")
+    set_now(f"{TUESDAY}T23:59")
+    assert list(busy_days(dana)) == [TUESDAY, SUNDAY]
+    set_now("2026-12-30T00:00")
+    assert list(busy_days(dana)) == [SUNDAY]
+
+
+def test_the_days_of_another_business_stay_private(open_business, noa, book, busy_days):
+    dana, _ = open_business("dana")
+    saeed, other = open_business("saeed")
+    book(noa, other, SUNDAY, "16:00", owner_id="saeed")
+    assert busy_days(dana) == {}
+    assert list(busy_days(saeed)) == [SUNDAY]

@@ -1,6 +1,4 @@
 // AI-assisted (Claude), TUR-16, TUR-17, TUR-18 and TUR-20. Needs human review.
-import 'dart:ui' show PointerDeviceKind;
-
 import 'package:material_ui/material_ui.dart';
 
 import '../auth/auth_service.dart';
@@ -8,6 +6,7 @@ import '../businesses/businesses_api.dart';
 import '../services/services_api.dart';
 import '../working_hours/working_hours_api.dart';
 import 'booked_screen.dart';
+import 'day_row.dart';
 import 'load_page.dart';
 
 /// A customer sees here when the service is free, and books a day and a time.
@@ -91,23 +90,6 @@ class _ChooseTimeState extends State<ChooseTime> {
   String? _notice;
   final _scroll = ScrollController();
 
-  /// The day that is chosen now, so that the row of days can move to it.
-  final _chosenDay = GlobalKey();
-
-  @override
-  void initState() {
-    super.initState();
-    _showChosenDay();
-  }
-
-  /// The first free day may be far in the row, outside the screen.
-  void _showChosenDay() => WidgetsBinding.instance.addPostFrameCallback((_) {
-    final day = _chosenDay.currentContext;
-    if (day == null) return;
-    Scrollable.of(day).position
-        .ensureVisible(day.findRenderObject()!, alignment: 0.5);
-  });
-
   FreeDay? _firstFreeDay() =>
       _days.where((day) => day.times.isNotEmpty).firstOrNull;
 
@@ -157,7 +139,6 @@ class _ChooseTimeState extends State<ChooseTime> {
       });
       // The message is at the top, and the button was at the bottom.
       _scroll.jumpTo(0);
-      _showChosenDay();
     } on AppError catch (error) {
       if (mounted) setState(() => _error = '$taken ${error.message}');
     }
@@ -183,34 +164,18 @@ class _ChooseTimeState extends State<ChooseTime> {
         else ...[
           Text('באיזה יום?', style: titles),
           const SizedBox(height: 8),
-          ScrollConfiguration(
-            // On a computer too, the row moves when it is dragged.
-            behavior: ScrollConfiguration.of(context)
-                .copyWith(dragDevices: PointerDeviceKind.values.toSet()),
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              clipBehavior: Clip.none,
-              child: Row(
-                spacing: 8,
-                children: [
-                  for (final day in _days)
-                    ChoiceChip(
-                      key: day == chosen ? _chosenDay : null,
-                      label: _DayLabel(day.day),
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      selected: day == chosen,
-                      // A day without free times is shown, but cannot be chosen.
-                      onSelected: day.times.isEmpty
-                          ? null
-                          : (_) => setState(() {
-                              _day = day;
-                              _time = null;
-                              _error = null;
-                            }),
-                    ),
-                ],
-              ),
-            ),
+          DayRow(
+            days: [
+              // A day without free times is shown, but cannot be chosen.
+              for (final (:day, :times) in _days)
+                (day: day, enabled: times.isNotEmpty, note: null),
+            ],
+            chosen: chosen.day,
+            onChosen: (day) => setState(() {
+              _day = _days.firstWhere((free) => free.day == day);
+              _time = null;
+              _error = null;
+            }),
           ),
           const SizedBox(height: 24),
           Text('באיזו שעה?', style: titles),
@@ -279,33 +244,6 @@ class _ChooseTimeState extends State<ChooseTime> {
             ),
           ),
       ],
-    );
-  }
-}
-
-/// The name of the day, and its date below.
-class _DayLabel extends StatelessWidget {
-  const _DayLabel(this.day);
-
-  final DateTime day;
-
-  @override
-  Widget build(BuildContext context) {
-    final [weekday, date] = dayText(day).split(' ');
-    return Text.rich(
-      TextSpan(
-        children: [
-          TextSpan(text: '$weekday\n', style: const TextStyle(fontSize: 14)),
-          TextSpan(
-            text: date,
-            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-          ),
-        ],
-      ),
-      semanticsLabel: dayText(day),
-      // A chip shows only one line, unless it is told otherwise.
-      maxLines: 2,
-      textAlign: TextAlign.center,
     );
   }
 }
