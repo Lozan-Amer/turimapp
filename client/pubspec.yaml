@@ -21,3 +21,16 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+
+  # Only the Hebrew and Latin letters, to keep the site fast. Free to use: see fonts/OFL-*.txt
+  fonts:
+    - family: Rubik
+      fonts:
+        - asset: fonts/Rubik-400.ttf
+        - asset: fonts/Rubik-500.ttf
+          weight: 500
+        - asset: fonts/Rubik-700.ttf
+          weight: 700
+    - family: Secular One
+      fonts:
+        - asset: fonts/SecularOne-400.ttf

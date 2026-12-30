@@ -2,7 +2,9 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../auth/auth_service.dart';
+import '../theme.dart';
 import '../working_hours/working_hours_api.dart';
+import 'page_parts.dart';
 
 /// Every quarter of an hour in a day: 00:00, 00:15 and so on until 23:45.
 final _times = [
@@ -79,12 +81,12 @@ class _WorkingHoursScreenState extends State<WorkingHoursScreen> {
   Widget build(BuildContext context) {
     final week = _week;
     return Scaffold(
-      appBar: AppBar(title: const Text('שעות עבודה')),
+      appBar: const PageBar(title: 'שעות עבודה'),
       body: Center(
         child: week == null
             ? _loadingOrError()
             : ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 560),
+                constraints: const BoxConstraints(maxWidth: contentWidth),
                 child: Column(
                   children: [
                     Expanded(child: _dayList(week)),

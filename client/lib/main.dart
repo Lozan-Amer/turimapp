@@ -18,6 +18,7 @@ import 'screens/home_screen.dart';
 import 'screens/message_screen.dart';
 import 'screens/profile_screen.dart';
 import 'services/services_api.dart';
+import 'theme.dart';
 import 'working_hours/working_hours_api.dart';
 
 Future<void> main() async {
@@ -61,12 +62,7 @@ class TurimApp extends StatelessWidget {
     return MaterialApp(
       title: 'TurimApp',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorSchemeSeed: Colors.teal,
-        inputDecorationTheme: const InputDecorationTheme(
-          border: OutlineInputBorder(),
-        ),
-      ),
+      theme: appTheme,
       builder: (context, child) =>
           Directionality(textDirection: TextDirection.rtl, child: child!),
       home: home,

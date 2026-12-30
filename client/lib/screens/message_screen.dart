@@ -13,16 +13,22 @@ class MessageScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       body: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          spacing: 16,
-          children: [
-            Text(message, textAlign: TextAlign.center),
-            if (onRetry != null)
-              FilledButton(onPressed: onRetry, child: const Text('לנסות שוב')),
-            if (onSignOut != null)
-              TextButton(onPressed: onSignOut, child: const Text('התנתקות')),
-          ],
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 16,
+            children: [
+              Text(message, textAlign: TextAlign.center),
+              if (onRetry != null)
+                FilledButton(
+                  onPressed: onRetry,
+                  child: const Text('לנסות שוב'),
+                ),
+              if (onSignOut != null)
+                TextButton(onPressed: onSignOut, child: const Text('התנתקות')),
+            ],
+          ),
         ),
       ),
     );

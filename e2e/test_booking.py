@@ -40,7 +40,7 @@ def sign_up(page: Page, name: str, email: str, business: str | None = None) -> N
 
 
 def open_free_times(customer: Page) -> None:
-    tap(customer, "בחירת עסק")
+    tap(customer, "קביעת תור", exact=False)
     tap(customer, BUSINESS, exact=False)
     tap(customer, SERVICE, exact=False)
     sees(customer, "באיזו שעה?")
@@ -51,13 +51,13 @@ def test_customer_books_and_owner_sees_it(open_app, sent_emails):
     owner = open_app("owner")
     sign_up(owner, "דנה", "dana@example.com", business=BUSINESS)
 
-    tap(owner, "שעות עבודה")
+    tap(owner, "שעות עבודה", exact=False)
     owner.get_by_role("switch", name="יום שלישי").click()  # opens the day, 09:00 to 17:00
     tap(owner, "שמירה")
     sees(owner, "שעות העבודה נשמרו.")
     tap(owner, "Back")
 
-    tap(owner, "שירותים")
+    tap(owner, "שירותים", exact=False)
     tap(owner, "הוספת שירות")
     fill(owner, "שם השירות", SERVICE)  # the app suggests 30 minutes
     tap(owner, "שמירה")
@@ -76,11 +76,11 @@ def test_customer_books_and_owner_sees_it(open_app, sent_emails):
     tap(customer, "חזרה למסך הראשי")
 
     # The appointment is saved: the customer and the owner both see it.
-    tap(customer, "התורים שלי")
+    tap(customer, "התורים שלי", exact=False)
     sees(customer, BUSINESS)
     sees(customer, WHEN)
     tap(customer, "Back")
-    tap(owner, "התורים של היום")
+    tap(owner, "התורים של היום", exact=False)
     for detail in ("תור אחד", "10:00", "נועה", f"{SERVICE}, עד 10:30"):
         sees(owner, detail)
 

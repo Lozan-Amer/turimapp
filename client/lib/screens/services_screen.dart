@@ -3,7 +3,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../auth/auth_service.dart';
 import '../services/services_api.dart';
+import '../theme.dart';
 import 'action_dialog.dart';
+import 'page_parts.dart';
 
 /// An owner sets here what customers can book, and how long each service takes.
 class ServicesScreen extends StatefulWidget {
@@ -50,7 +52,7 @@ class _ServicesScreenState extends State<ServicesScreen> {
   Widget build(BuildContext context) {
     final services = _services;
     return Scaffold(
-      appBar: AppBar(title: const Text('שירותים')),
+      appBar: const PageBar(title: 'שירותים'),
       body: Center(
         child: _error != null
             ? Column(
@@ -67,7 +69,7 @@ class _ServicesScreenState extends State<ServicesScreen> {
             : services == null
             ? const CircularProgressIndicator()
             : ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 560),
+                constraints: const BoxConstraints(maxWidth: contentWidth),
                 child: _list(services),
               ),
       ),
@@ -79,11 +81,7 @@ class _ServicesScreenState extends State<ServicesScreen> {
     children: [
       const Text('אילו שירותים יש בעסק, וכמה זמן בערך לוקח כל אחד?'),
       const SizedBox(height: 8),
-      if (services.isEmpty)
-        const Padding(
-          padding: EdgeInsets.symmetric(vertical: 24),
-          child: Text('עוד אין שירותים.', textAlign: TextAlign.center),
-        ),
+      if (services.isEmpty) const EmptyList(Icons.list_alt, 'עוד אין שירותים.'),
       for (final service in services)
         Card(
           child: ListTile(
