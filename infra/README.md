@@ -49,6 +49,18 @@ in winter. The script prints a command that sends the reminders right away, for 
 If reminders do not arrive, look at the job `turimapp-reminders` under Cloud Scheduler, and then at the
 logs of `turimapp-server`.
 
+## Keeping the server awake (TUR-30)
+
+Google may stop a server that nobody called for 15 minutes. Waking it up took 7 seconds in one
+measurement and 47 in another, and the app gives up after 15.
+
+In Cloud Shell, run this after the script is on `main`:
+
+    curl -fsSL https://raw.githubusercontent.com/Lozan-Amer/turimapp/main/infra/setup-keep-awake.sh | bash -s PROJECT_ID
+
+It creates the job `turimapp-keep-awake`, which opens `/health` every 10 minutes. Google does not promise
+to keep the server, so a slow first visit is still possible, for example after a deployment.
+
 ## Secrets
 
 This repository is public. The secrets are the database address and the Brevo key. They stay in Google
@@ -62,9 +74,9 @@ To replace the database address, add a version and then re-run the deployment:
 
 ## Cost
 
-The server sleeps when nobody uses it, never runs more than one copy, and only the last two versions
-are kept. The first visit after a break takes longer, so open the site a minute before a demo.
+The server can sleep when nobody calls it, never runs more than one copy, and only the last two versions
+are kept. The first visit after a sleep takes longer, so sign in a few minutes before a demo.
 
-Google gives each billing account three scheduler jobs for free, and we use one.
+Google gives each billing account three scheduler jobs for free, and we use two.
 
 Without an upgrade, the server stops when the free trial ends.
