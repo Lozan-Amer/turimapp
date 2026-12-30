@@ -4,7 +4,7 @@ One test, `test_booking.py`, uses the app like two real people do:
 
 1. The owner signs up, opens the business on Tuesday and adds a service.
 2. The customer signs up, chooses the business, the service and a time, and books.
-3. The customer sees the appointment in "התורים שלי", and the owner sees it in "התורים של היום".
+3. The customer sees the appointment in "התורים שלי", and the owner sees it in "יומן התורים".
 4. The time is not offered anymore, also not the times that overlap it.
 5. Both of them get an email.
 

@@ -1,4 +1,4 @@
-// AI-assisted (Claude), TUR-19. Needs human review.
+// AI-assisted (Claude), TUR-19 and TUR-36. Needs human review.
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -19,6 +19,7 @@ import 'main_test.dart' show FakeAuth;
 void main() {
   late Map<String, Object?> profile;
   late List<Map<String, String>> appointments;
+  late List<Map<String, String>> tomorrow;
   late bool down;
 
   setUp(() {
@@ -39,6 +40,7 @@ void main() {
         'customer_name': 'עומר',
       },
     ];
+    tomorrow = [];
     down = false;
   });
 
@@ -49,10 +51,21 @@ void main() {
         final answer = switch (request.url.path) {
           '/me' => profile,
           // 2026-12-29 is a Tuesday.
-          '/me/appointments/today' => {
-            'day': '2026-12-29',
-            'appointments': appointments,
-          },
+          '/me/appointments/days' => [
+            for (var day = 0; day < 14; day++)
+              {
+                'day': DateTime.utc(
+                  2026,
+                  12,
+                  29 + day,
+                ).toIso8601String().substring(0, 10),
+                'appointments': switch (day) {
+                  0 => appointments,
+                  1 => tomorrow,
+                  _ => <Object>[],
+                },
+              },
+          ],
           _ => null,
         };
         return http.Response.bytes(
@@ -89,9 +102,9 @@ void main() {
     tester,
   ) async {
     await openHome(tester);
-    await tap(tester, 'התורים של היום');
+    await tap(tester, 'יומן התורים');
 
-    expect(find.text('יום שלישי 29.12'), findsOneWidget);
+    expect(find.text('היום, יום שלישי 29.12'), findsOneWidget);
     expect(find.text('2 תורים'), findsOneWidget);
     expect(find.text('09:00'), findsOneWidget);
     expect(find.text('נועה'), findsOneWidget);
@@ -103,19 +116,61 @@ void main() {
     );
   });
 
+  testWidgets('the owner moves to tomorrow and back', (tester) async {
+    tomorrow = [
+      {
+        'id': '3',
+        'starts': '11:00',
+        'ends': '11:45',
+        'service_name': 'תספורת',
+        'customer_name': 'יעל',
+      },
+    ];
+    await openHome(tester);
+    await tap(tester, 'יומן התורים');
+    expect(find.text('יעל'), findsNothing);
+
+    // The row shows how many appointments a day has before it is chosen.
+    await tester.tap(find.bySemanticsLabel('רביעי 30.12, תור אחד'));
+    await tester.pumpAndSettle();
+    expect(find.text('מחר, יום רביעי 30.12'), findsOneWidget);
+    expect(find.text('תור אחד'), findsOneWidget);
+    expect(find.text('יעל'), findsOneWidget);
+    expect(find.text('נועה'), findsNothing);
+
+    await tester.tap(find.bySemanticsLabel('שלישי 29.12, 2 תורים'));
+    await tester.pumpAndSettle();
+    expect(find.text('נועה'), findsOneWidget);
+    expect(find.text('יעל'), findsNothing);
+  });
+
+  testWidgets('the last day can be reached, also when it is empty', (
+    tester,
+  ) async {
+    await openHome(tester);
+    await tap(tester, 'יומן התורים');
+    final last = find.bySemanticsLabel('שני 11.1, אין');
+    await tester.ensureVisible(last);
+    await tester.pumpAndSettle();
+    await tester.tap(last);
+    await tester.pumpAndSettle();
+    expect(find.text('יום שני 11.1'), findsOneWidget);
+    expect(find.text('אין תורים ביום הזה.'), findsOneWidget);
+  });
+
   testWidgets('one appointment is counted in the singular', (tester) async {
     appointments.removeLast();
     await openHome(tester);
-    await tap(tester, 'התורים של היום');
+    await tap(tester, 'יומן התורים');
     expect(find.text('תור אחד'), findsOneWidget);
   });
 
   testWidgets('a day without appointments says so', (tester) async {
     appointments = [];
     await openHome(tester);
-    await tap(tester, 'התורים של היום');
-    expect(find.text('יום שלישי 29.12'), findsOneWidget);
-    expect(find.text('אין תורים היום.'), findsOneWidget);
+    await tap(tester, 'יומן התורים');
+    expect(find.text('היום, יום שלישי 29.12'), findsOneWidget);
+    expect(find.text('אין תורים ביום הזה.'), findsOneWidget);
   });
 
   testWidgets('opening the diary again shows a new appointment', (
@@ -123,20 +178,20 @@ void main() {
   ) async {
     final later = appointments.removeLast();
     await openHome(tester);
-    await tap(tester, 'התורים של היום');
+    await tap(tester, 'יומן התורים');
     expect(find.text('עומר'), findsNothing);
 
     appointments.add(later);
     await tester.pageBack();
     await tester.pumpAndSettle();
-    await tap(tester, 'התורים של היום');
+    await tap(tester, 'יומן התורים');
     expect(find.text('עומר'), findsOneWidget);
   });
 
   testWidgets('when the server is down, the owner can retry', (tester) async {
     await openHome(tester);
     down = true;
-    await tap(tester, 'התורים של היום');
+    await tap(tester, 'יומן התורים');
     expect(find.textContaining('אין חיבור לשרת'), findsOneWidget);
 
     down = false;
@@ -148,6 +203,6 @@ void main() {
     profile = {'name': 'נועה', 'role': 'customer', 'business_name': null};
     await openHome(tester);
     expect(find.text('קביעת תור'), findsOneWidget);
-    expect(find.text('התורים של היום'), findsNothing);
+    expect(find.text('יומן התורים'), findsNothing);
   });
 }

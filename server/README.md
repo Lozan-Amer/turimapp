@@ -31,6 +31,7 @@ columns that are missing in older `services`, `users` and `appointments` tables 
 | `PUT /me/services/{id}` | changes its name and duration | 200, 401, 403, 404 not mine or missing, 409, 422 |
 | `DELETE /me/services/{id}` | deletes it. Appointments that were already booked for it stay | 204, 401, 403, 404 |
 | `PUT /me/business` | sets the name of my business | 200, 401, 403 not an owner, 422 wrong input |
+| `GET /me/appointments/days` | the appointments in my business, for today and the next 13 days | 200, 401, 403 not an owner |
 | `GET /me/appointments/today` | today's appointments in my business, by time | 200, 401, 403 not an owner |
 | `GET /me/appointments` | the appointments I booked and that did not end yet, the nearest first | 200, 401, 403 not a customer |
 | `GET /me/appointments/{id}/free-times` | where my appointment can move, for today and the next 13 days | 200, 401, 403 not a customer, too late or a deleted service, 404 not mine or missing |
@@ -78,9 +79,11 @@ step, together with the check that the new time is free, so after any refusal it
 The new end follows the present duration of the service. `can_move` is false when `can_change` is,
 and also when the owner deleted the service. Then the customer can only cancel or keep it.
 
-The diary is `{"day": "2026-12-29", "appointments": [...]}`. Each appointment has `starts`, `ends`,
+The diary is a list of days: `{"day": "2026-12-29", "appointments": [...]}`. A day without
+appointments has an empty list. It goes as far ahead as a customer can book, so no future appointment
+is missing (TUR-36). `/today` gives only the first day, for an app that was opened before that. Each appointment has `starts`, `ends`,
 `service_name` and `customer_name`. Today is the present day in Israel. Appointments that already
-ended stay in it, and so do the ones of a deleted service.
+ended stay until the end of the day, and so do the ones of a deleted service.
 
 After a booking, a move or a cancellation, the customer and the owner get an email (TUR-25). The texts
 are in `app/appointment_emails.py`, and `app/emails.py` sends them through Brevo. The change is saved first,

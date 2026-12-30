@@ -80,7 +80,7 @@ def test_customer_books_and_owner_sees_it(open_app, sent_emails):
     sees(customer, BUSINESS)
     sees(customer, WHEN)
     tap(customer, "Back")
-    tap(owner, "התורים של היום", exact=False)
+    tap(owner, "יומן התורים", exact=False)
     for detail in ("תור אחד", "10:00", "נועה", f"{SERVICE}, עד 10:30"):
         sees(owner, detail)
 
